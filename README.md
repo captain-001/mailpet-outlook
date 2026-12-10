@@ -48,7 +48,7 @@ pnpm dev                  # http://127.0.0.1:3000
 想要真实模型：在 `.env` 里填 `DEEPSEEK_API_KEY`（[申请地址](https://platform.deepseek.com/api_keys)），重启即可，无需改代码。
 
 ```bash
-pnpm test        # 34 个用例：契约、UTF-16 偏移、重复引文、引用历史/签名排除、期限解析、限额、限流、错误码
+pnpm test        # 39 个用例：契约、UTF-16 偏移、重复引文、引用历史/签名排除、期限解析、限额、限流、错误码、Vercel 函数适配
 pnpm typecheck
 pnpm build       # 同时生成 public/manifest.xml
 npx office-addin-manifest validate public/manifest.xml   # 官方校验器，当前输出 “The manifest is valid.”
