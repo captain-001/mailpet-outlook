@@ -92,6 +92,8 @@ export const errorBodySchema = z.object({
   code: z.enum(ERROR_CODES),
   retryable: z.boolean(),
   retryAfterSeconds: z.number().int().positive().optional(),
+  /** Short, human-readable hint (never contains the key or the mail body). */
+  detail: z.string().max(200).optional(),
 });
 
 export type Evidence = z.infer<typeof evidenceSchema>;

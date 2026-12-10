@@ -92,7 +92,7 @@ try {
   });
   const payload = await response.json();
   if (response.status !== 200) {
-    bad("analyze", `${response.status} ${payload.code ?? ""} ${payload.retryable ? "(可重试)" : ""}`);
+    bad("analyze", `${response.status} ${payload.code ?? ""} ${payload.retryable ? "(可重试)" : ""}${payload.detail ? ` · ${payload.detail}` : ""}`);
   } else {
     const actions = payload.actions ?? [];
     let located = 0;

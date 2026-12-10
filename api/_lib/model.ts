@@ -11,12 +11,15 @@ import { buildMessages, TEMPLATE_VERSION } from "./prompt.js";
 export class ModelError extends Error {
   readonly code: ErrorCode;
   readonly retryAfterSeconds?: number;
+  /** Short, safe hint for the UI (never the key, never the mail body). */
+  readonly detail?: string;
 
-  constructor(code: ErrorCode, message: string, retryAfterSeconds?: number) {
+  constructor(code: ErrorCode, message: string, retryAfterSeconds?: number, detail?: string) {
     super(message);
     this.name = "ModelError";
     this.code = code;
     this.retryAfterSeconds = retryAfterSeconds;
+    this.detail = detail;
   }
 }
 
@@ -106,10 +109,27 @@ export async function callModel(request: AnalysisRequest, env: ModelEnv): Promis
     throw new ModelError("rate_limited", "模型服务限流", Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 30);
   }
   if (response.status === 401 || response.status === 403) {
-    throw new ModelError("provider_error", "模型服务拒绝凭证");
+    throw new ModelError(
+      "provider_error",
+      "模型服务认证失败",
+      undefined,
+      "上游 401/403：DEEPSEEK_API_KEY 可能无效、被撤销，或与所选模型不匹配",
+    );
+  }
+  if (response.status === 402) {
+    throw new ModelError("provider_error", "模型服务余额不足", undefined, "上游 402：DeepSeek 账户余额不足，请充值后重试");
+  }
+  if (response.status === 404) {
+    throw new ModelError(
+      "provider_error",
+      "模型不存在",
+      undefined,
+      `上游 404：模型 "${model}" 可能不存在，检查 DEEPSEEK_MODEL`,
+    );
   }
   if (!response.ok) {
-    throw new ModelError("provider_error", `模型服务返回 ${response.status}`);
+    const hint = await upstreamMessage(response);
+    throw new ModelError("provider_error", `模型服务返回 ${response.status}`, undefined, `上游 ${response.status}：${hint}`);
   }
 
   const payload = (await response.json()) as {
@@ -131,6 +151,21 @@ export async function callModel(request: AnalysisRequest, env: ModelEnv): Promis
     },
     durationMs: Date.now() - startedAt,
   };
+}
+
+/** Best-effort upstream error text, bounded and never echoing our key. */
+async function upstreamMessage(response: Response): Promise<string> {
+  try {
+    const text = await response.text();
+    try {
+      const parsed = JSON.parse(text) as { error?: { message?: string } };
+      return (parsed.error?.message ?? text).slice(0, 140);
+    } catch {
+      return text.slice(0, 140);
+    }
+  } catch {
+    return "(无法读取上游响应)";
+  }
 }
 
 /** Strip markdown fences some models add despite json_object mode. */

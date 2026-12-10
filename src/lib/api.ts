@@ -10,13 +10,21 @@ export class ApiError extends Error {
   readonly code: ErrorBody["code"] | "network";
   readonly retryable: boolean;
   readonly retryAfterSeconds?: number;
+  readonly detail?: string;
 
-  constructor(code: ErrorBody["code"] | "network", message: string, retryable = true, retryAfterSeconds?: number) {
+  constructor(
+    code: ErrorBody["code"] | "network",
+    message: string,
+    retryable = true,
+    retryAfterSeconds?: number,
+    detail?: string,
+  ) {
     super(message);
     this.name = "ApiError";
     this.code = code;
     this.retryable = retryable;
     this.retryAfterSeconds = retryAfterSeconds;
+    this.detail = detail;
   }
 }
 
@@ -80,7 +88,13 @@ export async function analyzeMail(params: AnalyzeParams): Promise<AnalyzeOutcome
       body = null;
     }
     if (body && body.code) {
-      throw new ApiError(body.code, ERROR_MESSAGES[body.code] ?? ERROR_MESSAGES.provider_error, body.retryable, body.retryAfterSeconds);
+      throw new ApiError(
+        body.code,
+        ERROR_MESSAGES[body.code] ?? ERROR_MESSAGES.provider_error,
+        body.retryable,
+        body.retryAfterSeconds,
+        body.detail,
+      );
     }
     throw new ApiError("provider_error", ERROR_MESSAGES.provider_error, true);
   }

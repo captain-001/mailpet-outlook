@@ -64,7 +64,7 @@ export interface AppState {
   tasks: TaskRecord[];
   settings: Settings;
   busy: boolean;
-  error: { message: string; retryable: boolean } | null;
+  error: { message: string; retryable: boolean; detail?: string } | null;
   toast: string | null;
   tab: Tab;
   mood: PetMood;
@@ -388,7 +388,7 @@ export function useMailPet(): MailPetApi {
       const apiError = error instanceof ApiError ? error : null;
       patch({
         busy: false,
-        error: { message: errorMessage(error), retryable: apiError?.retryable ?? true },
+        error: { message: errorMessage(error), retryable: apiError?.retryable ?? true, detail: apiError?.detail },
       });
     }
   }, [flash, patch, selection, state]);

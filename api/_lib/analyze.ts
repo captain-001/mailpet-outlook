@@ -40,12 +40,18 @@ export interface AnalyzeInput {
   now?: number;
 }
 
-export function errorResult(requestId: string | null, code: ErrorCode, retryAfterSeconds?: number): AnalyzeResult {
+export function errorResult(
+  requestId: string | null,
+  code: ErrorCode,
+  retryAfterSeconds?: number,
+  detail?: string,
+): AnalyzeResult {
   const body: ErrorBody = {
     requestId,
     code,
     retryable: RETRYABLE[code],
     ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
+    ...(detail ? { detail: detail.slice(0, 200) } : {}),
   };
   const headers: Record<string, string> = { "Content-Type": "application/json; charset=utf-8" };
   if (retryAfterSeconds) headers["Retry-After"] = String(retryAfterSeconds);
@@ -181,9 +187,15 @@ export async function analyze(input: AnalyzeInput): Promise<AnalyzeResult> {
       requestId: request.requestId,
       durationMs: Date.now() - startedAt,
       code: modelError.code,
+      detail: modelError.detail ?? modelError.message,
       outcome: "model_error",
     });
-    return errorResult(request.requestId, modelError.code, modelError.retryAfterSeconds);
+    return errorResult(
+      request.requestId,
+      modelError.code,
+      modelError.retryAfterSeconds,
+      modelError.detail ?? modelError.message,
+    );
   }
 
   const verified = verifyOutput(raw, request.paragraphs);

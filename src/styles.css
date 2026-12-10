@@ -630,6 +630,14 @@ button {
   justify-content: space-between;
 }
 
+.error-detail {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  opacity: 0.85;
+  word-break: break-word;
+}
+
 /* ---------- tasks ---------- */
 
 .stat-grid {

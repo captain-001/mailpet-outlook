@@ -76,7 +76,10 @@ export function MailPage({ api }: { api: MailPetApi }) {
 
       {state.error ? (
         <div className="notice notice-error" role="alert">
-          {state.error.message}
+          <span>
+            {state.error.message}
+            {state.error.detail ? <span className="error-detail">{state.error.detail}</span> : null}
+          </span>
           {state.error.retryable && analysis ? (
             <button type="button" className="btn btn-small" onClick={() => void api.runAnalysis()}>
               重试
