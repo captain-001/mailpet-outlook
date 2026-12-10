@@ -1,0 +1,133 @@
+# MailPet · Outlook 邮件桌宠
+
+一个真的能装进 Outlook 的 AI 邮件助手：读完你正在看的那封邮件，告诉你**需要做什么、谁负责、什么时候截止**，每一条都带**原文出处**，你确认之后才变成待办。桌宠「咪咪」住在任务窗格里，用表情和角标告诉你今天还有几件事。
+
+> MailPet is an Outlook add-in (Office.js task pane) that reads the message you have open, extracts the actions that are actually yours, and links every claim back to the exact sentence. Nothing becomes a task until you confirm it. The key never leaves the server.
+
+![邮件分析](docs/screenshots/result.png)
+
+## 它现在能做什么
+
+| 能力 | 说明 |
+| --- | --- |
+| 读取当前邮件 | Office.js `body.getAsync` + `ReadItem` 权限，只读你打开的那一封 |
+| 选段与预览 | 自动排除引用历史与签名；发送前可勾选、可编辑；只把勾选的段落发出去 |
+| AI 分析 | 服务端调用 DeepSeek，返回摘要、分类（需要处理 / 仅供知悉 / 待核对）和最多 3 条行动项 |
+| 证据核验 | 每条字段都在原文里重新定位；唯一命中才高亮，重复或找不到就标「待核对」，绝不假装有依据 |
+| 期限理解 | 「本周五 17:00」「12 月 18 日」等解析成具体时间，**只识别到日期就明说**，不编造时刻 |
+| 确认后建待办 | 你点「加入待办」才创建；可改标题、负责人、截止时间、提醒方式 |
+| 今日 / 任务 | 按截止时间排序、逾期标红、完成与撤销、＋30 分钟再提醒；数据存在本地 IndexedDB |
+| 纠正与规则 | 只改这一封，或「这个发件人以后都这样判断」；规则可暂停、删除，规则命中次数可见 |
+| 桌宠状态 | 待机 / 分析中 / 待确认（角标）/ 临期（红色脉动）/ 成功 / 免打扰；支持减少动效 |
+
+## 和课程里的原型有什么不同
+
+课程原型（[HCI-desktop-pet-email-manager](https://github.com/wyr20031216/HCI-desktop-pet-email-manager)）是**模拟 Outlook 的网页**：虚拟邮箱、本地假服务。这一版是重写的真实加载项：
+
+| | 原型 | 这一版 |
+| --- | --- | --- |
+| 宿主 | 自己画的假 Outlook 页面 | 真正的 Office.js 任务窗格，从工具栏按钮打开 |
+| 邮件来源 | 内置虚拟邮箱 | 你 Outlook 里当前打开的那封（只读） |
+| 权限 | 无 | `ReadItem`，不要 Graph、不要 SSO、不要管理员同意 |
+| 模型密钥 | 本地 `.env` | 只在 Vercel 服务端，浏览器拿不到 |
+| 证据 | mock 直接给偏移 | 服务端按 M6 算法重算唯一命中位置 |
+| 部署 | 本地 `node start-demo.mjs` | Vercel，一条命令；manifest 自动生成 |
+
+## 快速开始（本地）
+
+需要 Node 20.19+ 与 pnpm。
+
+```bash
+pnpm install
+cp .env.example .env      # 不填 key 也能跑：进入演示分析模式
+pnpm dev                  # http://127.0.0.1:3000
+```
+
+浏览器里打开就是**演示收件箱**（4 封示例邮件，覆盖课程通知、导师修改意见、纯通知、英文邮件），可以完整走完「选段 → 分析 → 看原文 → 建待办 → 今日/任务 → 纠正/规则」。
+
+想要真实模型：在 `.env` 里填 `DEEPSEEK_API_KEY`（[申请地址](https://platform.deepseek.com/api_keys)），重启即可，无需改代码。
+
+```bash
+pnpm test        # 15 个用例：契约、UTF-16 偏移、重复引文、限额、限流、错误码
+pnpm typecheck
+pnpm build       # 同时生成 public/manifest.xml
+```
+
+## 部署到 Vercel
+
+1. 把仓库导入 Vercel（Framework 会自动识别为 Vite）。
+2. 环境变量：
+   - `DEEPSEEK_API_KEY`：你的 DeepSeek Key（**只勾 Production/Preview，不要加 `NEXT_PUBLIC` 之类前缀**）
+   - 可选 `DEEPSEEK_MODEL`（默认 `deepseek-flash`）、`DEEPSEEK_THINKING=on`、`RATE_LIMIT_PER_HOUR`
+   - 可选 `ALLOWED_ORIGINS`：允许跨域调用的来源，逗号分隔；留空＝只允许同源
+3. 部署完成后访问 `https://<你的域名>/manifest.xml` 应该能看到 XML。
+4. **关掉 Deployment Protection**（Vercel → Settings → Deployment Protection），否则 Outlook 的 iframe 会被登录页拦住。
+
+构建脚本会用 `VERCEL_PROJECT_PRODUCTION_URL` 自动把 manifest 里的地址改成你的生产域名。
+
+## 旁加载到 Outlook（5 分钟）
+
+完整步骤（含学校租户被限制时的替代方案）见 [docs/SIDELOAD.md](docs/SIDELOAD.md)。最短路径：
+
+1. 用**你自己的账号**打开 <https://aka.ms/olksideload>（或 Outlook 网页版 ⚙ → 获取加载项 → 我的加载项）。
+2. 「自定义加载项」→「添加自定义加载项」→「从文件添加」。
+3. 选 `manifest.xml`（部署后从 `https://<域名>/manifest.xml` 下载；或本地 `public/manifest.xml`）。
+4. 打开任意一封邮件 → 工具栏出现 **MailPet** 按钮 → 点开就是桌宠面板。
+
+> 学校/公司租户可能被管理员禁用了「用户自有加载项」。这时候用个人 outlook.com 账号，或按文档申请 Microsoft 365 Developer 沙箱。manifest 只声明 `ReadItem`，不需要管理员批准任何 Graph 权限。
+
+## 架构一眼看完
+
+```
+浏览器（Outlook 任务窗格 iframe）
+  React + TS ── Office.js 适配器 ──► 当前邮件的纯文本
+       │                                │
+       │ 只发送勾选段 + SHA-256 摘要      │
+       ▼                                ▼
+   POST /api/analyze  ──────►  Vercel Function（Node）
+                                  ├─ 校验契约 / 重算 selectionHash / 限额 / 限流
+                                  ├─ DeepSeek chat/completions（JSON 模式，密钥只在这里）
+                                  └─ M6 引文核验：唯一命中才给 [start,end)
+       │
+       ▼
+  证据卡片 / 待办 / 规则（IndexedDB，只存在你的浏览器）
+```
+
+更细的取舍写在 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+
+## 隐私
+
+- 只读权限：加载项不能改你的邮件，也不能访问其它邮件。
+- 只发选段：发送的是你勾选并确认过的段落，不是整封邮件；引用历史与签名默认排除。
+- 服务端不落库：正文只在内存里过一遍，日志只有请求号、耗时、token 数与错误码。
+- 没有账号系统：待办与规则存在本浏览器，换设备不会同步，清除即消失。
+- 模型侧：DeepSeek 会收到选段文本（这是它能工作的前提），不要用它处理不允许外发的材料。
+
+细节与威胁模型见 [docs/PRIVACY.md](docs/PRIVACY.md)。
+
+## 已知限制（诚实版）
+
+- 只会分析**当前打开的那封**；收件箱批量扫描要 Graph 权限 + 企业应用注册，本期没做。
+- 提醒只在面板打开时结算（Outlook 会挂起 iframe）；不是系统级通知。
+- 与 Microsoft To Do 不同步；没有云端备份。
+- 限流是「每个实例每小时 N 次」，冷启动会重置——够用，但不是生产级配额系统。
+- 上架 AppSource 需要 Partner Center 企业主体、隐私政策与 3–5 个工作日审核；现在只能旁加载自用。见 [docs/ROADMAP.md](docs/ROADMAP.md)。
+
+## 目录
+
+```
+src/                加载项前端（React + TS）
+  host/             Office.js 适配器 + 浏览器演示收件箱
+  pages/           邮件 / 今日 / 任务 / 规则 / 设置
+  pet/             桌宠 SVG 与动效
+  shared/          v1 契约、哈希、证据核验（前后端共用）
+  lib/             邮件解析、期限解析、IndexedDB、状态
+api/                Vercel Functions（/api/analyze、/api/health）
+scripts/            dev / preview / manifest / test
+tools/             图标生成、CDP 截图
+docs/               架构、旁加载、隐私、路线图、截图
+```
+
+## 许可
+
+MIT。设计来自 HCI 课程项目（团队 6），代码是全新的实现。

@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+.env.local
+.vercel/
+.tmp/
+public/manifest.xml
+public/manifest.dev.xml
+*.log
+.DS_Store
+coverage/
+
+# Local lockfile only: Vercel installs with npm (see vercel.json installCommand),
+# so committing a pnpm lockfile would make the two disagree.
+pnpm-lock.yaml

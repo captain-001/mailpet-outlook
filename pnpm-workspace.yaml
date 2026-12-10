@@ -1,0 +1,7 @@
+# pnpm 10+ reads settings from this file.
+# A flat node_modules keeps ESM resolution working on Windows sandboxes where
+# Node does not follow pnpm's junction layout, and matches what npm produces on
+# Vercel (see vercel.json installCommand).
+nodeLinker: hoisted
+allowBuilds:
+  esbuild: true
