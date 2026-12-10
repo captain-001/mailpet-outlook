@@ -56,6 +56,25 @@ export interface TagRecord {
   createdAt: string;
 }
 
+/** One "apply rule" action, kept so the change can be reviewed and undone. */
+export interface ChangeRecord {
+  changeId: string;
+  ruleId: string;
+  createdAt: string;
+  undoneAt: string | null;
+  scope: "sender" | "project";
+  match: string;
+  label: string;
+  classification: Classification;
+  rows: Array<{
+    mailKey: string;
+    subject: string;
+    before: Classification | null;
+    after: Classification;
+    decision: "change" | "same" | "manual";
+  }>;
+}
+
 export interface Settings {
   dnd: boolean;
   reduceMotion: boolean;
@@ -70,11 +89,11 @@ export const DEFAULT_SETTINGS: Settings = {
   notify: false,
 };
 
-export type StoreName = "analyses" | "tasks" | "rules" | "meta" | "tags";
+export type StoreName = "analyses" | "tasks" | "rules" | "meta" | "tags" | "changes";
 
 const DB_NAME = "mailpet";
 // v2 adds the tag store for project rules.
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -89,6 +108,7 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains("rules")) db.createObjectStore("rules", { keyPath: "ruleId" });
       if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta", { keyPath: "key" });
       if (!db.objectStoreNames.contains("tags")) db.createObjectStore("tags", { keyPath: "tagId" });
+      if (!db.objectStoreNames.contains("changes")) db.createObjectStore("changes", { keyPath: "changeId" });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("indexedDB.open 失败"));
@@ -127,12 +147,13 @@ export async function del(store: StoreName, key: string): Promise<void> {
 export async function clearAll(): Promise<void> {
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(["analyses", "tasks", "rules", "meta", "tags"], "readwrite");
+    const tx = db.transaction(["analyses", "tasks", "rules", "meta", "tags", "changes"], "readwrite");
     tx.objectStore("analyses").clear();
     tx.objectStore("tasks").clear();
     tx.objectStore("rules").clear();
     tx.objectStore("meta").clear();
     tx.objectStore("tags").clear();
+    tx.objectStore("changes").clear();
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error("清除数据失败"));
   });

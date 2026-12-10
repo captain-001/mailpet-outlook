@@ -21,6 +21,7 @@ import {
   setMailTags,
   DEFAULT_SETTINGS,
   type AnalysisRecord,
+  type ChangeRecord,
   type RuleRecord,
   type Settings,
   type TagRecord,
@@ -33,9 +34,10 @@ import {
   isToday,
 } from "./format.ts";
 import { clampParagraphs, parseMailBody, type ParsedParagraph } from "./mail.ts";
-import { findExistingTask } from "./dedupe.ts";
+import { actionFingerprint, findExistingTask } from "./dedupe.ts";
 import { bodyVersion } from "../../api/_lib/shared/hash.ts";
 import { createHost, locale, timeZone, type DemoMailSummary, type MailHost, type MailSnapshot } from "../host/index.ts";
+import { buildRulePreview, type RulePreview } from "./rule-preview.ts";
 
 export type Tab = "mail" | "today" | "tasks" | "rules" | "settings";
 export type PetMood = "success" | null;
@@ -67,6 +69,7 @@ export interface AppState {
   rules: RuleRecord[];
   tags: TagRecord[];
   mailTags: string[];
+  dismissed: string[];
   tasks: TaskRecord[];
   settings: Settings;
   busy: boolean;
@@ -98,6 +101,7 @@ const INITIAL: AppState = {
   rules: [],
   tags: [],
   mailTags: [],
+  dismissed: [],
   tasks: [],
   settings: DEFAULT_SETTINGS,
   busy: false,
@@ -152,6 +156,17 @@ export interface MailPetApi {
   createTag(name: string): Promise<TagRecord | null>;
   toggleMailTag(tagId: string): Promise<void>;
   deleteTag(tagId: string): Promise<void>;
+  ignoreAction(fingerprint: string): Promise<void>;
+  restoreAction(fingerprint: string): Promise<void>;
+  previewRuleChange(input: {
+    scope: "sender" | "project";
+    match: string;
+    label: string;
+    classification: Classification;
+  }): Promise<RulePreview>;
+  previewUndoRule(ruleId: string): Promise<RulePreview | null>;
+  applyRuleChange(preview: RulePreview): Promise<void>;
+  undoRule(ruleId: string): Promise<void>;
   patchSettings(patch: Partial<Settings>): Promise<void>;
   clearData(): Promise<void>;
   dismissToast(): void;
@@ -225,11 +240,13 @@ export function useMailPet(): MailPetApi {
       const parsed = parseMailBody(mail.bodyText);
       const blocks = clampParagraphs(parsed.paragraphs, LIMITS.maxParagraphs, LIMITS.maxCodePoints);
       const chosen = new Set(blocks.map((entry) => entry.paragraph.id));
-      const [saved, review, mailTags] = await Promise.all([
+      const [saved, review, mailTags, dismissedRow] = await Promise.all([
         getOne<AnalysisRecord>("analyses", mail.key),
         getOne<ReviewRecord>("meta", `review:${mail.key}`),
         getMailTags(mail.key),
+        getOne<{ key: string; value: string[] }>("meta", `dismissed:${mail.key}`),
       ]);
+      const dismissed = dismissedRow?.value ?? [];
       if (generationAtStart !== generation.current) return;
 
       let analysisStale = false;
@@ -255,6 +272,7 @@ export function useMailPet(): MailPetApi {
         savedAnalysis: saved && !analysisStale ? saved : null,
         review: review?.classification ?? null,
         mailTags,
+        dismissed,
       });
     },
     [patch],
@@ -691,8 +709,12 @@ export function useMailPet(): MailPetApi {
 
   const pendingActions = useMemo(() => {
     if (!state.analysis) return 0;
-    return state.analysis.actions.filter((action) => !usedActionIds.has(action.actionId)).length;
-  }, [state.analysis, usedActionIds]);
+    return state.analysis.actions.filter(
+      (action) =>
+        !usedActionIds.has(action.actionId) &&
+        !state.dismissed.includes(actionFingerprint(action.action.value, action.action.evidence?.quote)),
+    ).length;
+  }, [state.analysis, usedActionIds, state.dismissed]);
 
   const openTasks = useMemo(() => state.tasks.filter((task) => task.status !== "done"), [state.tasks]);
   const dueToday = useMemo(
@@ -718,6 +740,138 @@ export function useMailPet(): MailPetApi {
       evidence: quote ? { paragraphId: "", quote } : null,
     });
   }, []);
+
+  /** "Not my job": remembered per mail by fingerprint, so re-analysis keeps it. */
+  const ignoreAction = useCallback(
+    async (fingerprint: string) => {
+      const mail = stateRef.current.mail;
+      if (!mail) return;
+      const next = [...new Set([...stateRef.current.dismissed, fingerprint])];
+      await put("meta", { key: `dismissed:${mail.key}`, value: next });
+      setState((current) => ({ ...current, dismissed: next }));
+      flash("已标记为与你无关，重新分析也不会再冒出来。");
+    },
+    [flash],
+  );
+
+  const restoreAction = useCallback(async (fingerprint: string) => {
+    const mail = stateRef.current.mail;
+    if (!mail) return;
+    const next = stateRef.current.dismissed.filter((item) => item !== fingerprint);
+    await put("meta", { key: `dismissed:${mail.key}`, value: next });
+    setState((current) => ({ ...current, dismissed: next }));
+  }, []);
+
+  const loadPreviewContext = useCallback(async () => {
+    const [analyses, rules, metaRows] = await Promise.all([
+      getAll<AnalysisRecord>("analyses"),
+      getAll<RuleRecord>("rules"),
+      getAll<{ key: string; value: unknown }>("meta"),
+    ]);
+    const reviews = new Map<string, Classification>();
+    const mailTags = new Map<string, string[]>();
+    for (const row of metaRows) {
+      if (row.key.startsWith("review:")) {
+        const value = row.value as { classification?: Classification } | undefined;
+        if (value?.classification) reviews.set(row.key.slice("review:".length), value.classification);
+      } else if (row.key.startsWith("tags:")) {
+        mailTags.set(row.key.slice("tags:".length), (row.value as string[]) ?? []);
+      }
+    }
+    return { analyses, rules, reviews, mailTags };
+  }, []);
+
+  const previewRuleChange = useCallback(
+    async (input: { scope: "sender" | "project"; match: string; label: string; classification: Classification }) => {
+      const context = await loadPreviewContext();
+      return buildRulePreview({ mode: "apply", ...input, ...context });
+    },
+    [loadPreviewContext],
+  );
+
+  const previewUndoRule = useCallback(
+    async (ruleId: string) => {
+      const rule = stateRef.current.rules.find((item) => item.ruleId === ruleId);
+      if (!rule) return null;
+      const context = await loadPreviewContext();
+      return buildRulePreview({
+        mode: "undo",
+        scope: rule.scope,
+        match: rule.match,
+        label: rule.label,
+        classification: rule.classification,
+        excludeRuleId: rule.ruleId,
+        ...context,
+      });
+    },
+    [loadPreviewContext],
+  );
+
+  const applyRuleChange = useCallback(
+    async (preview: RulePreview) => {
+      const now = new Date().toISOString();
+      const existing = stateRef.current.rules.find(
+        (rule) => rule.scope === preview.scope && rule.match === preview.match,
+      );
+      const rule: RuleRecord = existing
+        ? { ...existing, classification: preview.classification, enabled: true, label: preview.label }
+        : {
+            ruleId: newId("rule"),
+            scope: preview.scope,
+            match: preview.match,
+            label: preview.label,
+            classification: preview.classification,
+            enabled: true,
+            createdAt: now,
+            hits: 0,
+          };
+      await put("rules", rule);
+
+      const change: ChangeRecord = {
+        changeId: newId("change"),
+        ruleId: rule.ruleId,
+        createdAt: now,
+        undoneAt: null,
+        scope: preview.scope,
+        match: preview.match,
+        label: preview.label,
+        classification: preview.classification,
+        rows: preview.rows.map(({ mailKey, subject, before, after, decision }) => ({ mailKey, subject, before, after, decision })),
+      };
+      await put("changes", change);
+
+      setState((current) => ({
+        ...current,
+        rules: existing
+          ? current.rules.map((item) => (item.ruleId === rule.ruleId ? rule : item))
+          : [rule, ...current.rules],
+      }));
+      celebrate();
+      flash(
+        preview.changed > 0
+          ? `已启用规则，${preview.changed} 封邮件的判断会跟着改变。`
+          : "已启用规则，之后分析的新邮件会按这个判断。",
+      );
+    },
+    [celebrate, flash],
+  );
+
+  const undoRule = useCallback(
+    async (ruleId: string) => {
+      const rule = stateRef.current.rules.find((item) => item.ruleId === ruleId);
+      if (!rule) return;
+      await del("rules", ruleId);
+      const changes = await getAll<ChangeRecord>("changes");
+      const latest = changes
+        .filter((change) => change.ruleId === ruleId && !change.undoneAt)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+      if (latest) await put("changes", { ...latest, undoneAt: new Date().toISOString() });
+      setState((current) => ({ ...current, rules: current.rules.filter((item) => item.ruleId !== ruleId) }));
+      celebrate();
+      flash("已撤销这次修改，受影响的邮件回到之前的判断。");
+    },
+    [celebrate, flash],
+  );
 
   return {
     state,
@@ -761,6 +915,12 @@ export function useMailPet(): MailPetApi {
     createTag,
     toggleMailTag,
     deleteTag,
+    ignoreAction,
+    restoreAction,
+    previewRuleChange,
+    previewUndoRule,
+    applyRuleChange,
+    undoRule,
     patchSettings,
     clearData,
     dismissToast,

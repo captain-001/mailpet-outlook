@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { Field } from "../../api/_lib/shared/contract.ts";
+import type { Action, Field } from "../../api/_lib/shared/contract.ts";
+import { actionFingerprint } from "../lib/dedupe.ts";
 import { CheckBadge, EvidenceDialog } from "../components/Evidence.tsx";
 import { TaskDialog, type TaskDraftInput } from "../components/TaskDialog.tsx";
 import { TagDialog } from "../components/TagDialog.tsx";
@@ -30,6 +31,10 @@ export function MailPage({ api }: { api: MailPetApi }) {
     text: state.overrides[entry.paragraph.id] ?? entry.paragraph.text,
   }));
 
+  const fingerprintOf = (action: Action) => actionFingerprint(action.action.value, action.action.evidence?.quote);
+  const visibleActions = analysis ? analysis.actions.filter((action) => !state.dismissed.includes(fingerprintOf(action))) : [];
+  const ignoredActions = analysis ? analysis.actions.filter((action) => state.dismissed.includes(fingerprintOf(action))) : [];
+
   if (!mail) {
     return (
       <div className="page empty">
@@ -42,10 +47,7 @@ export function MailPage({ api }: { api: MailPetApi }) {
   const openEvidence = (title: string, field: Field) =>
     setEvidence({ title, evidence: field.evidence, quote: field.value });
 
-  const startTask = (actionIndex: number) => {
-    if (!analysis) return;
-    const action = analysis.actions[actionIndex];
-    if (!action) return;
+  const startTask = (action: Action) => {
     const parsed = parseDue(action.dueRaw.value, mail.sentAt);
     setDraft({
       title: action.action.value ?? "处理这封邮件",
@@ -282,14 +284,16 @@ export function MailPage({ api }: { api: MailPetApi }) {
           <section className="card" aria-labelledby="actions-title">
             <div className="card-head">
               <h3 id="actions-title">要做的事</h3>
-              <span className="muted">{analysis.actions.length} 件</span>
+              <span className="muted">{visibleActions.length} 件</span>
             </div>
 
-            {analysis.actions.length === 0 ? (
-              <p className="muted">这封邮件没有需要你动手的事，知道就好。</p>
+            {visibleActions.length === 0 ? (
+              <p className="muted">
+                {analysis.actions.length === 0 ? "这封邮件没有需要你动手的事，知道就好。" : "剩下的事都已处理或标为与你无关。"}
+              </p>
             ) : (
               <ol className="action-list">
-                {analysis.actions.map((action, index) => {
+                {visibleActions.map((action) => {
                   const parsed = parseDue(action.dueRaw.value, mail.sentAt);
                   const existing = api.findTaskForAction(
                     action.actionId,
@@ -300,20 +304,30 @@ export function MailPage({ api }: { api: MailPetApi }) {
                     <li key={action.actionId} className="action-card">
                       <div className="action-top">
                         <h4>{action.action.value ?? "（动作不明）"}</h4>
-                        {existing ? (
+                        <div className="action-buttons">
+                          {existing ? (
+                            <button
+                              type="button"
+                              className="btn btn-small btn-ghost"
+                              onClick={() => api.setTab("tasks")}
+                              title="这封邮件的分析重新跑过，但同一件事已经有待办了"
+                            >
+                              已在待办
+                            </button>
+                          ) : (
+                            <button type="button" className="btn btn-small btn-primary" onClick={() => startTask(action)}>
+                              加入待办
+                            </button>
+                          )}
                           <button
                             type="button"
-                            className="btn btn-small btn-ghost"
-                            onClick={() => api.setTab("tasks")}
-                            title="这封邮件的分析重新跑过，但同一件事已经有待办了"
+                            className="link-button"
+                            onClick={() => void api.ignoreAction(actionFingerprint(action.action.value, action.action.evidence?.quote))}
+                            title="不是你的事：从列表里去掉，重新分析也不会再出现"
                           >
-                            已在待办
+                            不是我
                           </button>
-                        ) : (
-                          <button type="button" className="btn btn-small btn-primary" onClick={() => startTask(index)}>
-                            加入待办
-                          </button>
-                        )}
+                        </div>
                       </div>
 
                       <dl className="field-list">
@@ -369,6 +383,26 @@ export function MailPage({ api }: { api: MailPetApi }) {
                 })}
               </ol>
             )}
+
+            {ignoredActions.length > 0 ? (
+              <details className="excluded ignored-actions">
+                <summary>已标为与你无关 {ignoredActions.length} 件（重新分析也不会出现）</summary>
+                <ul>
+                  {ignoredActions.map((action) => (
+                    <li key={action.actionId}>
+                      <span>{action.action.value ?? "（动作不明）"}</span>
+                      <button
+                        type="button"
+                        className="link-button"
+                        onClick={() => void api.restoreAction(fingerprintOf(action))}
+                      >
+                        恢复
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
           </section>
 
           <div className="result-foot">

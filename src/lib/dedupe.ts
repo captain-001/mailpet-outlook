@@ -28,3 +28,14 @@ export function findExistingTask(tasks: TaskRecord[], mailKey: string, candidate
     }) ?? null
   );
 }
+
+/**
+ * Stable identity for an action across re-analysis: the quoted sentence if we
+ * have one, otherwise the normalised title. Used to remember "not my job"
+ * dismissals, which must survive the model handing out new action ids.
+ */
+export function actionFingerprint(title: string | null | undefined, quote: string | null | undefined): string {
+  const cleanQuote = quote?.trim();
+  if (cleanQuote) return `q:${cleanQuote}`;
+  return `t:${normalizeTitle(title ?? "")}`;
+}

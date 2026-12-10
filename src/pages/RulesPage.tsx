@@ -1,17 +1,27 @@
 import { useState } from "react";
 import type { Classification } from "../../api/_lib/shared/contract.ts";
 import { CLASSIFICATION_HINT, CLASSIFICATION_LABEL, formatDateTime } from "../lib/format.ts";
+import type { RulePreview } from "../lib/rule-preview.ts";
 import type { MailPetApi } from "../lib/useMailPet.ts";
 
 const OPTIONS: Classification[] = ["action_required", "info_only", "needs_review"];
 
 type Scope = "mail" | "sender" | "project";
 
+function decisionLabel(decision: "change" | "same" | "manual"): string {
+  if (decision === "change") return "将改判";
+  if (decision === "manual") return "跳过（你手动改过）";
+  return "不变";
+}
+
 export function RulesPage({ api }: { api: MailPetApi }) {
   const { state } = api;
   const [choice, setChoice] = useState<Classification | null>(null);
   const [scope, setScope] = useState<Scope>("mail");
   const [tagId, setTagId] = useState<string>(state.mailTags[0] ?? "");
+  const [preview, setPreview] = useState<RulePreview | null>(null);
+  const [undoTarget, setUndoTarget] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const mail = state.mail;
   const classification = api.effectiveClassification;
@@ -33,6 +43,33 @@ export function RulesPage({ api }: { api: MailPetApi }) {
           : "还没有分析";
 
   const canSave = Boolean(choice) && choice !== classification && (scope !== "project" || Boolean(tagId));
+
+  const runPreview = async () => {
+    if (!choice || !mail) return;
+    setBusy(true);
+    try {
+      const match = scope === "sender" ? mail.senderEmail.toLowerCase() : tagId;
+      const label = scope === "sender" ? mail.senderName : (state.tags.find((tag) => tag.tagId === tagId)?.name ?? "项目");
+      const result = await api.previewRuleChange({ scope: scope === "sender" ? "sender" : "project", match, label, classification: choice });
+      setPreview(result);
+      setUndoTarget(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runUndoPreview = async (ruleId: string) => {
+    setBusy(true);
+    try {
+      const result = await api.previewUndoRule(ruleId);
+      if (result) {
+        setPreview(result);
+        setUndoTarget(ruleId);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="page">
@@ -79,7 +116,10 @@ export function RulesPage({ api }: { api: MailPetApi }) {
                   key={option}
                   type="button"
                   className={`pill ${choice === option ? "is-selected" : ""}`}
-                  onClick={() => setChoice(option)}
+                  onClick={() => {
+                    setChoice(option);
+                    setPreview(null);
+                  }}
                 >
                   {CLASSIFICATION_LABEL[option]}
                 </button>
@@ -89,18 +129,18 @@ export function RulesPage({ api }: { api: MailPetApi }) {
             <fieldset className="scope">
               <legend>改动范围</legend>
               <label>
-                <input type="radio" checked={scope === "mail"} onChange={() => setScope("mail")} />
+                <input type="radio" checked={scope === "mail"} onChange={() => { setScope("mail"); setPreview(null); }} />
                 只改这一封
               </label>
               <label>
-                <input type="radio" checked={scope === "sender"} onChange={() => setScope("sender")} />
+                <input type="radio" checked={scope === "sender"} onChange={() => { setScope("sender"); setPreview(null); }} />
                 以后来自这个发件人的邮件也这样判断
               </label>
               <label>
                 <input
                   type="radio"
                   checked={scope === "project"}
-                  onChange={() => setScope("project")}
+                  onChange={() => { setScope("project"); setPreview(null); }}
                   disabled={state.tags.length === 0}
                 />
                 带同一个项目标签的邮件也这样判断
@@ -119,7 +159,7 @@ export function RulesPage({ api }: { api: MailPetApi }) {
                   <div className="scope-tag">
                     <label>
                       项目
-                      <select value={tagId} onChange={(event) => setTagId(event.target.value)}>
+                      <select value={tagId} onChange={(event) => { setTagId(event.target.value); setPreview(null); }}>
                         {state.tags.map((tag) => (
                           <option key={tag.tagId} value={tag.tagId}>
                             {tag.name}
@@ -136,17 +176,22 @@ export function RulesPage({ api }: { api: MailPetApi }) {
             </fieldset>
 
             <div className="button-row">
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={!canSave}
-                onClick={() => {
-                  if (!choice) return;
-                  void api.correctClassification(choice, scope, scope === "project" ? tagId : undefined);
-                }}
-              >
-                {scope === "mail" ? "确认纠正" : "保存并启用规则"}
-              </button>
+              {scope === "mail" ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!canSave}
+                  onClick={() => {
+                    if (choice) void api.correctClassification(choice, "mail");
+                  }}
+                >
+                  确认纠正
+                </button>
+              ) : (
+                <button type="button" className="btn btn-primary" disabled={!canSave || busy} onClick={() => void runPreview()}>
+                  {busy ? "正在计算影响…" : "预览影响"}
+                </button>
+              )}
               {state.review ? (
                 <button type="button" className="btn btn-ghost" onClick={() => void api.clearReview()}>
                   恢复 AI 判断
@@ -158,6 +203,70 @@ export function RulesPage({ api }: { api: MailPetApi }) {
           <p className="muted">分析完这封邮件后才能纠正它。</p>
         )}
       </section>
+
+      {preview ? (
+        <section className="card preview-card" aria-live="polite">
+          <div className="card-head">
+            <h3>{preview.mode === "undo" ? "撤销影响" : "影响预览"}</h3>
+            <span className="muted small">
+              {preview.scope === "project" ? "标签" : "发件人"} · {preview.label}
+            </span>
+          </div>
+
+          <p className="muted">
+            命中 {preview.rows.length} 封：
+            {[
+              `${preview.changed} 封会改判为「${CLASSIFICATION_LABEL[preview.classification]}」`,
+              preview.unchanged > 0 ? `${preview.unchanged} 封本来就是这个判断` : null,
+              preview.manual > 0 ? `${preview.manual} 封你手动改过，跳过` : null,
+            ]
+              .filter(Boolean)
+              .join("，")}
+            。{preview.unmatched > 0 ? `另外 ${preview.unmatched} 封不匹配，保持不变。` : ""}
+          </p>
+
+          {preview.rows.length > 0 ? (
+            <ul className="preview-list">
+              {preview.rows.slice(0, 8).map((row) => (
+                <li key={row.mailKey} className={`preview-row is-${row.decision}`}>
+                  <span className="preview-subject">{row.subject || "(无主题)"}</span>
+                  <span className="preview-change">
+                    {row.before ? CLASSIFICATION_LABEL[row.before] : "—"} → {CLASSIFICATION_LABEL[row.after]}
+                    <em>{decisionLabel(row.decision)}</em>
+                  </span>
+                </li>
+              ))}
+              {preview.rows.length > 8 ? <li className="muted small">还有 {preview.rows.length - 8} 封…</li> : null}
+            </ul>
+          ) : null}
+
+          <div className="button-row">
+            <button
+              type="button"
+              className={preview.mode === "undo" ? "btn btn-danger" : "btn btn-primary"}
+              onClick={() => {
+                if (undoTarget) void api.undoRule(undoTarget);
+                else void api.applyRuleChange(preview);
+                setPreview(null);
+                setUndoTarget(null);
+              }}
+            >
+              {preview.mode === "undo" ? "确认撤销" : "确认并启用规则"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                setPreview(null);
+                setUndoTarget(null);
+              }}
+            >
+              取消
+            </button>
+          </div>
+          <p className="muted small">已有待办不受影响；撤销不会动你手动改过的邮件。</p>
+        </section>
+      ) : null}
 
       <section className="card">
         <div className="card-head">
@@ -186,8 +295,13 @@ export function RulesPage({ api }: { api: MailPetApi }) {
                   <button type="button" className="btn btn-small btn-ghost" onClick={() => void api.toggleRule(item.ruleId)}>
                     {item.enabled ? "暂停" : "恢复"}
                   </button>
-                  <button type="button" className="btn btn-small btn-ghost" onClick={() => void api.removeRule(item.ruleId)}>
-                    删除
+                  <button
+                    type="button"
+                    className="btn btn-small btn-ghost"
+                    onClick={() => void runUndoPreview(item.ruleId)}
+                    disabled={busy}
+                  >
+                    撤销
                   </button>
                 </div>
               </li>
