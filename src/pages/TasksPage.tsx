@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { TaskDialog, type TaskDraftInput } from "../components/TaskDialog.tsx";
+import { SnoozeDialog } from "../components/SnoozeDialog.tsx";
 import { TaskItem } from "../components/TaskItem.tsx";
 import type { TaskRecord } from "../lib/db.ts";
 import { humanDue } from "../lib/format.ts";
@@ -19,6 +20,7 @@ export function TasksPage({ api }: { api: MailPetApi }) {
   const [filter, setFilter] = useState<Filter>("open");
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState<TaskDraftInput | null>(null);
+  const [snoozing, setSnoozing] = useState<TaskRecord | null>(null);
 
   const tasks = useMemo(() => {
     const today = new Date().toDateString();
@@ -37,7 +39,6 @@ export function TasksPage({ api }: { api: MailPetApi }) {
       });
   }, [state.tasks, filter, query]);
 
-  const update = (taskId: string, patch: Partial<TaskRecord>) => void api.updateTask(taskId, patch);
 
   return (
     <div className="page">
@@ -78,9 +79,9 @@ export function TasksPage({ api }: { api: MailPetApi }) {
             <TaskItem
               key={task.taskId}
               task={task}
-              onChange={update}
+              onStatus={(id, status) => void api.setTaskStatus(id, status)}
               onDelete={(id) => void api.removeTask(id)}
-              onSnooze={(id, minutes) => void api.snoozeTask(id, minutes)}
+              onSnooze={(item) => setSnoozing(item)}
             />
           ))}
         </ul>
@@ -118,6 +119,17 @@ export function TasksPage({ api }: { api: MailPetApi }) {
           onSubmit={(value) => {
             void api.createTask({ ...value, actionId: null, source: "manual" });
             setDraft(null);
+          }}
+        />
+      ) : null}
+
+      {snoozing ? (
+        <SnoozeDialog
+          task={snoozing}
+          onCancel={() => setSnoozing(null)}
+          onSave={(at) => {
+            void api.scheduleReminder(snoozing.taskId, at);
+            setSnoozing(null);
           }}
         />
       ) : null}

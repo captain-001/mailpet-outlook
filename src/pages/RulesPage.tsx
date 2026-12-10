@@ -5,18 +5,34 @@ import type { MailPetApi } from "../lib/useMailPet.ts";
 
 const OPTIONS: Classification[] = ["action_required", "info_only", "needs_review"];
 
+type Scope = "mail" | "sender" | "project";
+
 export function RulesPage({ api }: { api: MailPetApi }) {
   const { state } = api;
   const [choice, setChoice] = useState<Classification | null>(null);
-  const [scope, setScope] = useState<"mail" | "sender">("mail");
+  const [scope, setScope] = useState<Scope>("mail");
+  const [tagId, setTagId] = useState<string>(state.mailTags[0] ?? "");
 
   const mail = state.mail;
   const classification = api.effectiveClassification;
-  const rule = state.rules.find(
+  const senderRule = state.rules.find(
     (item) => item.scope === "sender" && item.enabled && item.match === (mail?.senderEmail ?? "").toLowerCase(),
   );
+  const projectRule = state.rules.find(
+    (item) => item.scope === "project" && item.enabled && state.mailTags.includes(item.match),
+  );
 
-  const source = state.review ? "你的纠正" : rule ? "发件人规则" : state.analysis ? "AI 判断" : "还没有分析";
+  const source = state.review
+    ? "你的纠正"
+    : projectRule
+      ? `项目规则「${projectRule.label}」`
+      : senderRule
+        ? "发件人规则"
+        : state.analysis
+          ? "AI 判断"
+          : "还没有分析";
+
+  const canSave = Boolean(choice) && choice !== classification && (scope !== "project" || Boolean(tagId));
 
   return (
     <div className="page">
@@ -31,6 +47,24 @@ export function RulesPage({ api }: { api: MailPetApi }) {
             <p className="muted small">
               {mail.senderName} &lt;{mail.senderEmail}&gt; · 判断来自：{source}
             </p>
+            <div className="tag-strip">
+              <span className="muted small">项目</span>
+              {state.mailTags.length === 0 ? (
+                <span className="muted small">未打标签</span>
+              ) : (
+                state.mailTags.map((id) => {
+                  const tag = state.tags.find((item) => item.tagId === id);
+                  return tag ? (
+                    <span key={id} className="chip chip-tag">
+                      {tag.name}
+                    </span>
+                  ) : null;
+                })
+              )}
+              <button type="button" className="link-button" onClick={() => api.setTab("mail")}>
+                去邮件页管理
+              </button>
+            </div>
           </>
         ) : (
           <p className="muted">先打开一封邮件。</p>
@@ -62,10 +96,42 @@ export function RulesPage({ api }: { api: MailPetApi }) {
                 <input type="radio" checked={scope === "sender"} onChange={() => setScope("sender")} />
                 以后来自这个发件人的邮件也这样判断
               </label>
+              <label>
+                <input
+                  type="radio"
+                  checked={scope === "project"}
+                  onChange={() => setScope("project")}
+                  disabled={state.tags.length === 0}
+                />
+                带同一个项目标签的邮件也这样判断
+              </label>
+
               {scope === "sender" ? (
                 <p className="muted small">
                   匹配条件：发件地址等于 {mail?.senderEmail || "（未知）"}。不会按主题或内容模糊匹配，所以不会误伤其他人。
                 </p>
+              ) : null}
+
+              {scope === "project" ? (
+                state.tags.length === 0 ? (
+                  <p className="muted small">还没有项目标签。先到邮件页给这封邮件打一个标签，再来建项目规则。</p>
+                ) : (
+                  <div className="scope-tag">
+                    <label>
+                      项目
+                      <select value={tagId} onChange={(event) => setTagId(event.target.value)}>
+                        {state.tags.map((tag) => (
+                          <option key={tag.tagId} value={tag.tagId}>
+                            {tag.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {!state.mailTags.includes(tagId) ? (
+                      <p className="muted small">这封邮件还没打这个标签；规则只对之后带该标签的邮件生效。</p>
+                    ) : null}
+                  </div>
+                )
               ) : null}
             </fieldset>
 
@@ -73,12 +139,13 @@ export function RulesPage({ api }: { api: MailPetApi }) {
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={!choice || choice === classification}
+                disabled={!canSave}
                 onClick={() => {
-                  if (choice) void api.correctClassification(choice, scope);
+                  if (!choice) return;
+                  void api.correctClassification(choice, scope, scope === "project" ? tagId : undefined);
                 }}
               >
-                {scope === "sender" ? "保存并启用规则" : "确认纠正"}
+                {scope === "mail" ? "确认纠正" : "保存并启用规则"}
               </button>
               {state.review ? (
                 <button type="button" className="btn btn-ghost" onClick={() => void api.clearReview()}>
@@ -94,7 +161,7 @@ export function RulesPage({ api }: { api: MailPetApi }) {
 
       <section className="card">
         <div className="card-head">
-          <h3>发件人规则</h3>
+          <h3>规则</h3>
           <span className="muted">{state.rules.length} 条</span>
         </div>
         {state.rules.length === 0 ? (
@@ -104,9 +171,15 @@ export function RulesPage({ api }: { api: MailPetApi }) {
             {state.rules.map((item) => (
               <li key={item.ruleId} className={item.enabled ? "" : "is-paused"}>
                 <div className="rule-main">
-                  <p className="rule-title">来自 {item.label || item.match}</p>
+                  <p className="rule-title">
+                    <span className={`chip ${item.scope === "project" ? "chip-tag" : "chip-count"}`}>
+                      {item.scope === "project" ? "项目" : "发件人"}
+                    </span>
+                    {item.label || item.match}
+                  </p>
                   <p className="muted small">
-                    {item.match} · {CLASSIFICATION_LABEL[item.classification]} · 已命中 {item.hits} 次 · {formatDateTime(item.createdAt)}
+                    {item.scope === "project" ? "标签" : item.match} · {CLASSIFICATION_LABEL[item.classification]} · 已命中{" "}
+                    {item.hits} 次 · {formatDateTime(item.createdAt)}
                   </p>
                 </div>
                 <div className="rule-actions">
@@ -122,7 +195,7 @@ export function RulesPage({ api }: { api: MailPetApi }) {
           </ul>
         )}
         <p className="muted small">
-          规则只作用于之后分析的新邮件；暂停后不再命中，历史判断保留。规则也保存在本机。
+          判断优先级：单封纠正 &gt; 项目规则 &gt; 发件人规则 &gt; AI。规则只作用于之后分析的新邮件，暂停后不再命中，历史判断保留。
         </p>
       </section>
     </div>

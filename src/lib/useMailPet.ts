@@ -12,15 +12,18 @@ import {
   clearAll,
   del,
   getAll,
+  getMailTags,
   getOne,
   loadSettings,
   newId,
   put,
   saveSettings,
+  setMailTags,
   DEFAULT_SETTINGS,
   type AnalysisRecord,
   type RuleRecord,
   type Settings,
+  type TagRecord,
   type TaskRecord,
 } from "./db.ts";
 import {
@@ -30,6 +33,7 @@ import {
   isToday,
 } from "./format.ts";
 import { clampParagraphs, parseMailBody, type ParsedParagraph } from "./mail.ts";
+import { findExistingTask } from "./dedupe.ts";
 import { bodyVersion } from "../../api/_lib/shared/hash.ts";
 import { createHost, locale, timeZone, type DemoMailSummary, type MailHost, type MailSnapshot } from "../host/index.ts";
 
@@ -61,6 +65,8 @@ export interface AppState {
   savedAnalysis: AnalysisRecord | null;
   review: Classification | null;
   rules: RuleRecord[];
+  tags: TagRecord[];
+  mailTags: string[];
   tasks: TaskRecord[];
   settings: Settings;
   busy: boolean;
@@ -90,6 +96,8 @@ const INITIAL: AppState = {
   savedAnalysis: null,
   review: null,
   rules: [],
+  tags: [],
+  mailTags: [],
   tasks: [],
   settings: DEFAULT_SETTINGS,
   busy: false,
@@ -129,16 +137,26 @@ export interface MailPetApi {
   editParagraph(id: string, text: string): void;
   runAnalysis(overrideParagraphs?: Array<{ id: string; text: string }>): Promise<void>;
   createTask(draft: TaskDraft): Promise<void>;
+  findTaskForAction(actionId: string, title: string, quote: string | null): TaskRecord | null;
   updateTask(taskId: string, patch: Partial<TaskRecord>): Promise<void>;
+  setTaskStatus(taskId: string, status: TaskRecord["status"]): Promise<void>;
   removeTask(taskId: string): Promise<void>;
-  correctClassification(classification: Classification, scope: "mail" | "sender"): Promise<void>;
+  correctClassification(
+    classification: Classification,
+    scope: "mail" | "sender" | "project",
+    tagId?: string,
+  ): Promise<void>;
   clearReview(): Promise<void>;
   toggleRule(ruleId: string): Promise<void>;
   removeRule(ruleId: string): Promise<void>;
+  createTag(name: string): Promise<TagRecord | null>;
+  toggleMailTag(tagId: string): Promise<void>;
+  deleteTag(tagId: string): Promise<void>;
   patchSettings(patch: Partial<Settings>): Promise<void>;
   clearData(): Promise<void>;
   dismissToast(): void;
   snoozeTask(taskId: string, minutes: number): Promise<void>;
+  scheduleReminder(taskId: string, at: string | null): Promise<void>;
 }
 
 function errorMessage(error: unknown): string {
@@ -207,9 +225,10 @@ export function useMailPet(): MailPetApi {
       const parsed = parseMailBody(mail.bodyText);
       const blocks = clampParagraphs(parsed.paragraphs, LIMITS.maxParagraphs, LIMITS.maxCodePoints);
       const chosen = new Set(blocks.map((entry) => entry.paragraph.id));
-      const [saved, review] = await Promise.all([
+      const [saved, review, mailTags] = await Promise.all([
         getOne<AnalysisRecord>("analyses", mail.key),
         getOne<ReviewRecord>("meta", `review:${mail.key}`),
+        getMailTags(mail.key),
       ]);
       if (generationAtStart !== generation.current) return;
 
@@ -235,6 +254,7 @@ export function useMailPet(): MailPetApi {
         analysisStale,
         savedAnalysis: saved && !analysisStale ? saved : null,
         review: review?.classification ?? null,
+        mailTags,
       });
     },
     [patch],
@@ -245,11 +265,12 @@ export function useMailPet(): MailPetApi {
     let unsubscribe: (() => void) | undefined;
 
     (async () => {
-      const [host, settings, tasks, rules, health] = await Promise.all([
+      const [host, settings, tasks, rules, tags, health] = await Promise.all([
         createHost(),
         loadSettings(),
         getAll<TaskRecord>("tasks"),
         getAll<RuleRecord>("rules"),
+        getAll<TagRecord>("tags"),
         fetchHealth(),
       ]);
       if (disposed) return;
@@ -262,6 +283,7 @@ export function useMailPet(): MailPetApi {
         settings,
         tasks,
         rules,
+        tags,
         health,
         booting: false,
       }));
@@ -398,6 +420,15 @@ export function useMailPet(): MailPetApi {
     async (draft: TaskDraft) => {
       const mail = stateRef.current.mail;
       const now = new Date().toISOString();
+
+      // Re-analysing a mail produces fresh action ids, so dedupe by what the
+      // user can actually see: the source quote first, then the title.
+      const duplicate = findExistingTask(stateRef.current.tasks, mail?.key ?? "manual", draft);
+      if (duplicate) {
+        flash(`这件事已经在待办里：${duplicate.title}`);
+        return;
+      }
+
       const task: TaskRecord = {
         taskId: newId("task"),
         mailKey: mail?.key ?? "manual",
@@ -453,9 +484,28 @@ export function useMailPet(): MailPetApi {
     [flash, updateTask],
   );
 
+  /** Set an exact reminder (or clear it with null) from the snooze dialog. */
+  const scheduleReminder = useCallback(
+    async (taskId: string, at: string | null) => {
+      await updateTask(taskId, { reminderAt: at, remindedAt: null });
+      flash(at ? `已设置下次提醒：${formatDateTime(at)}` : "已取消提醒。");
+    },
+    [flash, updateTask],
+  );
+
+  const setTaskStatus = useCallback(
+    async (taskId: string, status: TaskRecord["status"]) => {
+      const completedAt = status === "done" ? new Date().toISOString() : null;
+      await updateTask(taskId, { status, completedAt });
+      if (status === "waiting") flash("已标记为等待中，不占用今天的精力。");
+      if (status === "todo") flash("已恢复为待办。");
+    },
+    [flash, updateTask],
+  );
+
   const correctClassification = useCallback(
-    async (classification: Classification, scope: "mail" | "sender") => {
-      const { mail, rules } = stateRef.current;
+    async (classification: Classification, scope: "mail" | "sender" | "project", tagId?: string) => {
+      const { mail, rules, tags } = stateRef.current;
       if (!mail) return;
       const now = new Date().toISOString();
       const review: ReviewRecord = { key: `review:${mail.key}`, classification, updatedAt: now };
@@ -484,6 +534,30 @@ export function useMailPet(): MailPetApi {
           await put("rules", rule);
           setState((current) => ({ ...current, rules: [rule, ...current.rules] }));
           flash(`已启用规则：来自「${mail.senderName}」的邮件按此判断。`);
+        }
+      } else if (scope === "project" && tagId) {
+        const tag = tags.find((item) => item.tagId === tagId);
+        if (!tag) return;
+        const existing = rules.find((rule) => rule.scope === "project" && rule.match === tagId);
+        if (existing) {
+          const updated = { ...existing, classification, enabled: true };
+          await put("rules", updated);
+          setState((current) => ({ ...current, rules: current.rules.map((rule) => (rule.ruleId === updated.ruleId ? updated : rule)) }));
+          flash(`已更新项目「${tag.name}」的规则。`);
+        } else {
+          const rule: RuleRecord = {
+            ruleId: newId("rule"),
+            scope: "project",
+            match: tagId,
+            label: tag.name,
+            classification,
+            enabled: true,
+            createdAt: now,
+            hits: 0,
+          };
+          await put("rules", rule);
+          setState((current) => ({ ...current, rules: [rule, ...current.rules] }));
+          flash(`已启用规则：带「${tag.name}」标签的邮件按此判断。`);
         }
       } else {
         flash("已纠正这一封，不会影响其他邮件。");
@@ -553,14 +627,62 @@ export function useMailPet(): MailPetApi {
     [],
   );
 
+  const createTag = useCallback(
+    async (name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return null;
+      const existing = stateRef.current.tags.find((tag) => tag.name === trimmed);
+      if (existing) {
+        flash(`已经有「${trimmed}」这个标签了。`);
+        return existing;
+      }
+      const tag: TagRecord = { tagId: newId("tag"), name: trimmed, createdAt: new Date().toISOString() };
+      await put("tags", tag);
+      setState((current) => ({ ...current, tags: [...current.tags, tag] }));
+      return tag;
+    },
+    [flash],
+  );
+
+  const toggleMailTag = useCallback(async (tagId: string) => {
+    const mail = stateRef.current.mail;
+    if (!mail) return;
+    const current = stateRef.current.mailTags;
+    const next = current.includes(tagId) ? current.filter((id) => id !== tagId) : [...current, tagId];
+    await setMailTags(mail.key, next);
+    setState((state_) => ({ ...state_, mailTags: next }));
+  }, []);
+
+  const deleteTag = useCallback(
+    async (tagId: string) => {
+      await del("tags", tagId);
+      // Rules that matched this tag would otherwise match nothing forever.
+      const orphaned = stateRef.current.rules.filter((rule) => rule.scope === "project" && rule.match === tagId);
+      for (const rule of orphaned) await del("rules", rule.ruleId);
+      setState((current) => ({
+        ...current,
+        tags: current.tags.filter((tag) => tag.tagId !== tagId),
+        mailTags: current.mailTags.filter((id) => id !== tagId),
+        rules: current.rules.filter((rule) => !orphaned.some((item) => item.ruleId === rule.ruleId)),
+      }));
+      flash(orphaned.length > 0 ? `已删除标签，并移除 ${orphaned.length} 条依赖它的规则。` : "已删除标签。");
+    },
+    [flash],
+  );
+
   const effectiveClassification: Classification | null = useMemo(() => {
     if (!state.analysis) return null;
     if (state.review) return state.review;
+    // Manual override > project rule > sender rule > the model, as designed.
+    const projectRule = state.rules.find(
+      (item) => item.enabled && item.scope === "project" && state.mailTags.includes(item.match),
+    );
+    if (projectRule) return projectRule.classification;
     const senderKey = state.mail?.senderEmail.toLowerCase() ?? "";
-    const rule = state.rules.find((item) => item.enabled && item.scope === "sender" && item.match === senderKey);
-    if (rule) return rule.classification;
+    const senderRule = state.rules.find((item) => item.enabled && item.scope === "sender" && item.match === senderKey);
+    if (senderRule) return senderRule.classification;
     return state.analysis.classification.value;
-  }, [state.analysis, state.review, state.rules, state.mail]);
+  }, [state.analysis, state.review, state.rules, state.mail, state.mailTags]);
 
   const usedActionIds = useMemo(
     () => new Set(state.tasks.filter((task) => task.mailKey === state.mail?.key).map((task) => task.actionId)),
@@ -588,6 +710,15 @@ export function useMailPet(): MailPetApi {
     return { state: "idle", count: 0 };
   }, [state.settings.dnd, state.busy, state.mood, dueToday.length, pendingActions]);
 
+  const findTaskForAction = useCallback((actionId: string, title: string, quote: string | null): TaskRecord | null => {
+    const mailKey = stateRef.current.mail?.key ?? "";
+    return findExistingTask(stateRef.current.tasks, mailKey, {
+      actionId,
+      title,
+      evidence: quote ? { paragraphId: "", quote } : null,
+    });
+  }, []);
+
   return {
     state,
     petState,
@@ -597,6 +728,7 @@ export function useMailPet(): MailPetApi {
     selection,
     effectiveClassification,
     host: hostRef.current,
+    findTaskForAction,
     setTab: (tab) => patch({ tab }),
     selectDemoMail,
     reload: () => {
@@ -620,14 +752,19 @@ export function useMailPet(): MailPetApi {
     runAnalysis,
     createTask,
     updateTask,
+    setTaskStatus,
     removeTask,
     correctClassification,
     clearReview,
     toggleRule,
     removeRule,
+    createTag,
+    toggleMailTag,
+    deleteTag,
     patchSettings,
     clearData,
     dismissToast,
     snoozeTask,
+    scheduleReminder,
   };
 }

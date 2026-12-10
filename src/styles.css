@@ -156,6 +156,125 @@ button {
   color: var(--pending);
 }
 
+.chip-waiting {
+  background: #eef1f8;
+  color: #4a5a86;
+  margin-left: 6px;
+}
+
+.chip-done {
+  background: #e8f3ec;
+  color: var(--ok);
+  margin-left: 6px;
+}
+
+.chip-tag {
+  background: #f0ecfa;
+  color: #66508f;
+}
+
+.tag-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.tag-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tag-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tag-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.tag-create {
+  display: flex;
+  gap: 6px;
+}
+
+.tag-create input {
+  flex: 1;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.scope-tag {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.scope-tag label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.scope-tag select {
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.snooze-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.snooze-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+  background: #fffdfa;
+}
+
+.snooze-option.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.snooze-option small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.snooze-options input[type="datetime-local"] {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.form-warning {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 /* ---------- demo bar ---------- */
 
 .demo-bar {
@@ -744,6 +863,10 @@ button {
 
 .task-item.is-overdue .task-meta {
   color: var(--danger);
+}
+
+.task-item.is-waiting {
+  opacity: 0.85;
 }
 
 .task-quote {

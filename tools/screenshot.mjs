@@ -12,7 +12,7 @@
  *     [--wait 1200] [--width 460] [--height 1000] [--click "text=让咪咪看看"] [--after 1500]
  */
 import { spawn } from "node:child_process";
-import { mkdirSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -33,7 +33,10 @@ const allClicks = args.reduce((acc, value, index) => {
   if (value === "--click" && args[index + 1]) acc.push(args[index + 1]);
   return acc;
 }, []);
-const evalJs = arg("eval", null);
+// Prefer a file for non-trivial scripts: passing quotes through a shell is a
+// reliable way to waste an hour.
+const evalFile = arg("eval-file", null);
+const evalJs = evalFile ? readFileSync(path.resolve(evalFile), "utf8") : arg("eval", null);
 const port = Number(arg("port", "9333"));
 
 const EDGE_CANDIDATES = [

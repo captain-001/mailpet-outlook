@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Field } from "../../api/_lib/shared/contract.ts";
 import { CheckBadge, EvidenceDialog } from "../components/Evidence.tsx";
 import { TaskDialog, type TaskDraftInput } from "../components/TaskDialog.tsx";
+import { TagDialog } from "../components/TagDialog.tsx";
 import { parseDue } from "../lib/due.ts";
 import { CLASSIFICATION_HINT, CLASSIFICATION_LABEL, formatDateTime, humanDue } from "../lib/format.ts";
 import type { MailPetApi } from "../lib/useMailPet.ts";
@@ -19,6 +20,7 @@ export function MailPage({ api }: { api: MailPetApi }) {
   const [draft, setDraft] = useState<(TaskDraftInput & { actionId: string | null }) | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
   const [showPicker, setShowPicker] = useState(false);
+  const [tagOpen, setTagOpen] = useState(false);
 
   const mail = state.mail;
   const analysis = state.analysis;
@@ -71,6 +73,24 @@ export function MailPage({ api }: { api: MailPetApi }) {
           {mail.senderEmail ? <span className="mono"> &lt;{mail.senderEmail}&gt;</span> : null}
           {mail.sentAt ? ` · ${formatDateTime(mail.sentAt)}` : ""}
         </p>
+        <div className="tag-strip">
+          <span className="muted small">项目</span>
+          {state.mailTags.length === 0 ? (
+            <span className="muted small">未打标签</span>
+          ) : (
+            state.mailTags.map((tagId) => {
+              const tag = state.tags.find((item) => item.tagId === tagId);
+              return tag ? (
+                <span key={tagId} className="chip chip-tag">
+                  {tag.name}
+                </span>
+              ) : null;
+            })
+          )}
+          <button type="button" className="link-button" onClick={() => setTagOpen(true)}>
+            管理
+          </button>
+        </div>
       </header>
 
       {state.analysisStale ? (
@@ -271,13 +291,29 @@ export function MailPage({ api }: { api: MailPetApi }) {
               <ol className="action-list">
                 {analysis.actions.map((action, index) => {
                   const parsed = parseDue(action.dueRaw.value, mail.sentAt);
+                  const existing = api.findTaskForAction(
+                    action.actionId,
+                    action.action.value ?? "",
+                    action.action.evidence?.quote ?? null,
+                  );
                   return (
                     <li key={action.actionId} className="action-card">
                       <div className="action-top">
                         <h4>{action.action.value ?? "（动作不明）"}</h4>
-                        <button type="button" className="btn btn-small btn-primary" onClick={() => startTask(index)}>
-                          加入待办
-                        </button>
+                        {existing ? (
+                          <button
+                            type="button"
+                            className="btn btn-small btn-ghost"
+                            onClick={() => api.setTab("tasks")}
+                            title="这封邮件的分析重新跑过，但同一件事已经有待办了"
+                          >
+                            已在待办
+                          </button>
+                        ) : (
+                          <button type="button" className="btn btn-small btn-primary" onClick={() => startTask(index)}>
+                            加入待办
+                          </button>
+                        )}
                       </div>
 
                       <dl className="field-list">
@@ -356,6 +392,21 @@ export function MailPage({ api }: { api: MailPetApi }) {
           fallbackQuote={evidence.quote}
           title={evidence.title}
           onClose={() => setEvidence(null)}
+        />
+      ) : null}
+
+      {tagOpen ? (
+        <TagDialog
+          tags={state.tags}
+          assigned={state.mailTags}
+          onToggle={(tagId) => void api.toggleMailTag(tagId)}
+          onCreate={(name) => {
+            void api.createTag(name).then((tag) => {
+              if (tag) void api.toggleMailTag(tag.tagId);
+            });
+          }}
+          onDelete={(tagId) => void api.deleteTag(tagId)}
+          onClose={() => setTagOpen(false)}
         />
       ) : null}
 

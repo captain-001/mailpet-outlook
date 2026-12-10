@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { SnoozeDialog } from "../components/SnoozeDialog.tsx";
 import { TaskItem } from "../components/TaskItem.tsx";
 import type { TaskRecord } from "../lib/db.ts";
 import { formatDateTime, isToday } from "../lib/format.ts";
@@ -5,17 +7,30 @@ import type { MailPetApi } from "../lib/useMailPet.ts";
 
 export function TodayPage({ api }: { api: MailPetApi }) {
   const { state, dueToday, overdue, pendingActions } = api;
+  const [snoozing, setSnoozing] = useState<TaskRecord | null>(null);
+
   const open = state.tasks.filter((task) => task.status !== "done");
+  const waiting = open.filter((task) => task.status === "waiting");
   const doneToday = state.tasks.filter((task) => task.status === "done" && isToday(task.completedAt));
 
   const stats = [
     { label: "未完成", value: open.length, tab: "tasks" as const },
     { label: "今天到期", value: dueToday.length, tab: "tasks" as const },
-    { label: "待确认", value: pendingActions, tab: "mail" as const },
+    { label: "等待中", value: waiting.length, tab: "tasks" as const },
     { label: "今天完成", value: doneToday.length, tab: "tasks" as const },
   ];
 
-  const update = (taskId: string, patch: Partial<TaskRecord>) => void api.updateTask(taskId, patch);
+  const items = (tasks: TaskRecord[], compact = false) =>
+    tasks.map((task) => (
+      <TaskItem
+        key={task.taskId}
+        task={task}
+        compact={compact}
+        onStatus={(id, status) => void api.setTaskStatus(id, status)}
+        onDelete={(id) => void api.removeTask(id)}
+        onSnooze={(item) => setSnoozing(item)}
+      />
+    ));
 
   return (
     <div className="page">
@@ -36,17 +51,7 @@ export function TodayPage({ api }: { api: MailPetApi }) {
             </h3>
             <span className="muted">{overdue.length} 件</span>
           </div>
-          <ul className="task-list">
-            {overdue.map((task) => (
-              <TaskItem
-                key={task.taskId}
-                task={task}
-                onChange={update}
-                onDelete={(id) => void api.removeTask(id)}
-                onSnooze={(id, minutes) => void api.snoozeTask(id, minutes)}
-              />
-            ))}
-          </ul>
+          <ul className="task-list">{items(overdue)}</ul>
         </section>
       ) : null}
 
@@ -58,19 +63,20 @@ export function TodayPage({ api }: { api: MailPetApi }) {
         {dueToday.length === 0 ? (
           <p className="muted">今天没有到期的待办。</p>
         ) : (
-          <ul className="task-list">
-            {dueToday.map((task) => (
-              <TaskItem
-                key={task.taskId}
-                task={task}
-                onChange={update}
-                onDelete={(id) => void api.removeTask(id)}
-                onSnooze={(id, minutes) => void api.snoozeTask(id, minutes)}
-              />
-            ))}
-          </ul>
+          <ul className="task-list">{items(dueToday)}</ul>
         )}
       </section>
+
+      {waiting.length > 0 ? (
+        <section className="card">
+          <div className="card-head">
+            <h3>在等别人</h3>
+            <span className="muted">{waiting.length} 件</span>
+          </div>
+          <p className="muted small">这些事不在你手上。条件满足时点「开始处理」，它会回到待办。</p>
+          <ul className="task-list">{items(waiting, true)}</ul>
+        </section>
+      ) : null}
 
       {pendingActions > 0 ? (
         <section className="card">
@@ -91,18 +97,7 @@ export function TodayPage({ api }: { api: MailPetApi }) {
             <h3>今天完成</h3>
             <span className="muted">{doneToday.length} 件</span>
           </div>
-          <ul className="task-list">
-            {doneToday.map((task) => (
-              <TaskItem
-                key={task.taskId}
-                task={task}
-                compact
-                onChange={update}
-                onDelete={(id) => void api.removeTask(id)}
-                onSnooze={(id, minutes) => void api.snoozeTask(id, minutes)}
-              />
-            ))}
-          </ul>
+          <ul className="task-list">{items(doneToday, true)}</ul>
         </section>
       ) : null}
 
@@ -112,6 +107,17 @@ export function TodayPage({ api }: { api: MailPetApi }) {
 
       {state.tasks.length > 0 ? (
         <p className="muted small">最近更新：{formatDateTime(state.tasks[0]!.updatedAt)}</p>
+      ) : null}
+
+      {snoozing ? (
+        <SnoozeDialog
+          task={snoozing}
+          onCancel={() => setSnoozing(null)}
+          onSave={(at) => {
+            void api.scheduleReminder(snoozing.taskId, at);
+            setSnoozing(null);
+          }}
+        />
       ) : null}
     </div>
   );

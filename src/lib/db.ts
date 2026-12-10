@@ -39,14 +39,21 @@ export interface AnalysisRecord {
 
 export interface RuleRecord {
   ruleId: string;
-  scope: "sender";
+  /** `project` matches by tag id, `sender` by email address. */
+  scope: "sender" | "project";
   match: string;
-  /** Sender display name, for humans reading the rule list. */
+  /** Human-readable match: sender name or tag name. */
   label: string;
   classification: Classification;
   enabled: boolean;
   createdAt: string;
   hits: number;
+}
+
+export interface TagRecord {
+  tagId: string;
+  name: string;
+  createdAt: string;
 }
 
 export interface Settings {
@@ -63,10 +70,11 @@ export const DEFAULT_SETTINGS: Settings = {
   notify: false,
 };
 
-export type StoreName = "analyses" | "tasks" | "rules" | "meta";
+export type StoreName = "analyses" | "tasks" | "rules" | "meta" | "tags";
 
 const DB_NAME = "mailpet";
-const DB_VERSION = 1;
+// v2 adds the tag store for project rules.
+const DB_VERSION = 2;
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -80,6 +88,7 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains("tasks")) db.createObjectStore("tasks", { keyPath: "taskId" });
       if (!db.objectStoreNames.contains("rules")) db.createObjectStore("rules", { keyPath: "ruleId" });
       if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta", { keyPath: "key" });
+      if (!db.objectStoreNames.contains("tags")) db.createObjectStore("tags", { keyPath: "tagId" });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("indexedDB.open 失败"));
@@ -118,14 +127,25 @@ export async function del(store: StoreName, key: string): Promise<void> {
 export async function clearAll(): Promise<void> {
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(["analyses", "tasks", "rules", "meta"], "readwrite");
+    const tx = db.transaction(["analyses", "tasks", "rules", "meta", "tags"], "readwrite");
     tx.objectStore("analyses").clear();
     tx.objectStore("tasks").clear();
     tx.objectStore("rules").clear();
     tx.objectStore("meta").clear();
+    tx.objectStore("tags").clear();
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error("清除数据失败"));
   });
+}
+
+/** Tags assigned to one mail are stored as a `meta` record keyed by mail. */
+export async function getMailTags(mailKey: string): Promise<string[]> {
+  const row = await getOne<{ key: string; value: string[] }>("meta", `tags:${mailKey}`);
+  return row?.value ?? [];
+}
+
+export async function setMailTags(mailKey: string, tagIds: string[]): Promise<void> {
+  await put("meta", { key: `tags:${mailKey}`, value: tagIds });
 }
 
 export async function loadSettings(): Promise<Settings> {
