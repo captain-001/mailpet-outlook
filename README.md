@@ -56,12 +56,16 @@ npx office-addin-manifest validate public/manifest.xml   # 官方校验器，当
 
 ## 部署到 Vercel
 
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fcaptain-001%2Fmailpet-outlook&project-name=mailpet-outlook&env=DEEPSEEK_API_KEY&envDescription=DeepSeek%20API%20key%EF%BC%88%E5%8F%AA%E5%AD%98%E5%9C%A8%E6%9C%8D%E5%8A%A1%E7%AB%AF%EF%BC%8C%E4%B8%8D%E8%BF%9B%E6%B5%8F%E8%A7%88%E5%99%A8%EF%BC%89)
+
+点上面的按钮会用你的 Vercel 账号克隆这个仓库并提示填 `DEEPSEEK_API_KEY`。也可以手动导入：
+
 1. 把仓库导入 Vercel（Framework 会自动识别为 Vite）。
 2. 环境变量：
    - `DEEPSEEK_API_KEY`：你的 DeepSeek Key（**只勾 Production/Preview，不要加 `NEXT_PUBLIC` 之类前缀**）
    - 可选 `DEEPSEEK_MODEL`（默认 `deepseek-flash`）、`DEEPSEEK_THINKING=on`、`RATE_LIMIT_PER_HOUR`
    - 可选 `ALLOWED_ORIGINS`：允许跨域调用的来源，逗号分隔；留空＝只允许同源
-3. 部署完成后访问 `https://<你的域名>/manifest.xml` 应该能看到 XML。
+3. 部署完成后访问 `https://<你的域名>/api/health`，应返回 `{"ok":true,"mode":"live",...}`；`https://<你的域名>/manifest.xml` 应返回 XML。
 4. **关掉 Deployment Protection**（Vercel → Settings → Deployment Protection），否则 Outlook 的 iframe 会被登录页拦住。
 
 构建脚本会用 `VERCEL_PROJECT_PRODUCTION_URL` 自动把 manifest 里的地址改成你的生产域名。
