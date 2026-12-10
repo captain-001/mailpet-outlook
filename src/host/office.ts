@@ -47,7 +47,10 @@ function supportsItemChanged(): boolean {
 
 async function readCurrentMail(): Promise<MailSnapshot | null> {
   const item = Office.context.mailbox.item as Office.MessageRead | undefined;
-  if (!item) return null;
+  if (!item || !item.body) return null;
+  // In compose mode `subject` is an async accessor, not a string. The manifest
+  // only adds a read-mode button, but a manually opened pane can still land here.
+  if (typeof item.subject !== "string") return null;
 
   const subject = item.subject ?? "(无主题)";
   const sender = item.from ?? item.sender;
@@ -77,6 +80,16 @@ interface ReadyInfo {
   platform: Office.PlatformType;
 }
 
+const READY_TIMEOUT_MS = 8_000;
+
+async function waitForOffice(): Promise<ReadyInfo | null> {
+  const ready = new Promise<ReadyInfo | null>((resolve) => {
+    Office.onReady((info) => resolve(info as ReadyInfo));
+  });
+  const timeout = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), READY_TIMEOUT_MS));
+  return Promise.race([ready, timeout]);
+}
+
 export async function tryCreateOfficeHost(): Promise<MailHost | null> {
   // Outside an Office frame there is nothing to read, and loading Office.js in a
   // plain tab only produces console noise.
@@ -88,11 +101,10 @@ export async function tryCreateOfficeHost(): Promise<MailHost | null> {
     return null;
   }
 
-  const info = await new Promise<ReadyInfo>((resolve) => {
-    Office.onReady((readyInfo) => resolve(readyInfo as ReadyInfo));
-  });
-
-  if (info.host !== Office.HostType.Outlook) return null;
+  // If the CDN is blocked (or the host never finishes initialising) fall back to
+  // the demo inbox instead of leaving the user on a spinner forever.
+  const info = await waitForOffice();
+  if (!info || info.host !== Office.HostType.Outlook) return null;
 
   let lastKey: string | null = null;
   const notify = async (handler: (mail: MailSnapshot | null) => void) => {

@@ -48,9 +48,10 @@ pnpm dev                  # http://127.0.0.1:3000
 想要真实模型：在 `.env` 里填 `DEEPSEEK_API_KEY`（[申请地址](https://platform.deepseek.com/api_keys)），重启即可，无需改代码。
 
 ```bash
-pnpm test        # 15 个用例：契约、UTF-16 偏移、重复引文、限额、限流、错误码
+pnpm test        # 34 个用例：契约、UTF-16 偏移、重复引文、引用历史/签名排除、期限解析、限额、限流、错误码
 pnpm typecheck
 pnpm build       # 同时生成 public/manifest.xml
+npx office-addin-manifest validate public/manifest.xml   # 官方校验器，当前输出 “The manifest is valid.”
 ```
 
 ## 部署到 Vercel
@@ -112,6 +113,27 @@ pnpm build       # 同时生成 public/manifest.xml
 - 与 Microsoft To Do 不同步；没有云端备份。
 - 限流是「每个实例每小时 N 次」，冷启动会重置——够用，但不是生产级配额系统。
 - 上架 AppSource 需要 Partner Center 企业主体、隐私政策与 3–5 个工作日审核；现在只能旁加载自用。见 [docs/ROADMAP.md](docs/ROADMAP.md)。
+
+## 验证到了什么程度
+
+诚实记录，方便你判断能不能直接用：
+
+| 已验证（本机） | 证据 |
+| --- | --- |
+| 契约、证据核验、限额、限流、错误码 | `pnpm test` 34 个用例全绿 |
+| 类型安全 | `tsc --noEmit` 无错误 |
+| 生产构建 | `vite build` 成功，产物 370KB / gzip 115KB |
+| manifest 能被 Outlook 接受 | 官方 `office-addin-manifest validate` → **The manifest is valid.**（修掉了 RequestedHeight 上限、TaskpaneId 非法、Version < 1.0 三个真问题） |
+| 界面真实可点 | 无头 Edge + DevTools 协议走完「选段 → 分析 → 看原文 → 建待办 → 任务/今日/规则/设置」，见 `docs/screenshots/` |
+| HTTP 接口 | 本地 `POST /api/analyze` 实测：坏 hash → 400 契约错误；合法请求 → 200 + 核验后的响应 |
+
+| 还需要你的账号才能验证 | 怎么验 |
+| --- | --- |
+| Outlook 里真的读到当前邮件 | 旁加载后打开任意邮件（[SIDELOAD.md](docs/SIDELOAD.md) 的 6 条清单） |
+| 切换邮件不串（`ItemChanged`） | 同上第 2 条 |
+| 真实模型输出质量 | 配 `DEEPSEEK_API_KEY` 后分析 5 封不同类型的邮件 |
+| Vercel 部署与 iframe 嵌入 | 导入仓库 → 部署 → 关 Deployment Protection |
+| 系统通知是否被宿主拦截 | 设置页开启通知，等一次提醒 |
 
 ## 目录
 

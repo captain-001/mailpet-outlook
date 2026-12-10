@@ -88,12 +88,15 @@ Vercel Function (Node 22)
 
 ## 测试策略
 
-`pnpm test`（Node 自带 test runner，无需额外框架）：
+`pnpm test`（Node 自带 test runner，无需额外框架，34 个用例）：
 
 - 契约：序列化不含多余空白、SHA-256 稳定性、非法 hash 被拒；
 - 核验：唯一命中/重复引文/未知段落/空引文/emoji 偏移；
+- 邮件解析：引用历史与签名被排除、段落编号连续、超限截断后重编号；
+- 期限解析：绝对日期、本周/下周、明天、英文星期、无期限不猜、跨年回绕；
 - 管线：demo 分析返回真实偏移、篡改 hash 被拒、31 段 → 413、限流 → 429 + `Retry-After`、无 key 且 `MAILPET_MOCK=0` → 502；
-- 界面：`tools/screenshot.mjs` 走 DevTools 协议，用真实点击生成截图，人工核对视觉。
+- 界面：`tools/screenshot.mjs` 走 DevTools 协议，用真实点击生成截图，人工核对视觉；
+- manifest：`office-addin-manifest validate` 必须输出 `The manifest is valid.`（CI 也跑）。
 
 ## 已知取舍
 

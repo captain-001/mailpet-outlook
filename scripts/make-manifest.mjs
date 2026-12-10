@@ -31,7 +31,7 @@ const manifest = `<?xml version="1.0" encoding="UTF-8"?>
   xsi:type="MailApp">
 
   <Id>${ADDIN_ID}</Id>
-  <Version>0.1.0.0</Version>
+  <Version>1.0.0.0</Version>
   <ProviderName>MailPet</ProviderName>
   <DefaultLocale>zh-CN</DefaultLocale>
 
@@ -61,7 +61,7 @@ const manifest = `<?xml version="1.0" encoding="UTF-8"?>
     <Form xsi:type="ItemRead">
       <DesktopSettings>
         <SourceLocation DefaultValue="${host}/index.html" />
-        <RequestedHeight>520</RequestedHeight>
+        <RequestedHeight>450</RequestedHeight>
       </DesktopSettings>
     </Form>
   </FormSettings>
@@ -100,7 +100,6 @@ const manifest = `<?xml version="1.0" encoding="UTF-8"?>
                     <bt:Image size="80" resid="Icon.80" />
                   </Icon>
                   <Action xsi:type="ShowTaskpane">
-                    <TaskpaneId>MailPet.Taskpane</TaskpaneId>
                     <SourceLocation resid="Taskpane.Url" />
                   </Action>
                 </Control>

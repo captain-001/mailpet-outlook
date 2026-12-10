@@ -18,6 +18,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Validate the generated Outlook manifest
+        run: npx --yes office-addin-manifest validate public/manifest.xml
       - uses: actions/upload-artifact@v4
         with:
           name: manifest

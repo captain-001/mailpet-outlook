@@ -21,16 +21,30 @@ interface TimePart {
   minutes: number;
 }
 
-function findTime(text: string): TimePart | null {
-  const match = text.match(/(?:^|\s|前|，|,)(\d{1,2})\s*[:：]\s*(\d{2})(?:\s*(am|pm))?/i) ?? text.match(/(\d{1,2})\s*[点時时](?:\s*(\d{1,2})\s*分?)?/);
-  if (!match) return null;
-  let hours = Number(match[1]);
-  const minutes = Number(match[2] ?? 0);
-  const meridiem = (match[3] ?? "").toLowerCase();
+function buildTime(hoursRaw: string | undefined, minutesRaw: string | undefined, meridiemRaw: string | undefined): TimePart | null {
+  let hours = Number(hoursRaw ?? NaN);
+  const minutes = Number(minutesRaw ?? 0);
+  const meridiem = (meridiemRaw ?? "").toLowerCase();
   if (meridiem === "pm" && hours < 12) hours += 12;
   if (meridiem === "am" && hours === 12) hours = 0;
   if (!Number.isFinite(hours) || hours > 23 || minutes > 59) return null;
   return { hours, minutes };
+}
+
+function findTime(text: string): TimePart | null {
+  // 17:00 / 5:30pm
+  const clock = text.match(/(\d{1,2})\s*[:：]\s*(\d{2})\s*(am|pm)?/i);
+  if (clock) return buildTime(clock[1], clock[2], clock[3]);
+
+  // 5 pm / 5pm
+  const meridiem = text.match(/(\d{1,2})\s*(am|pm)\b/i);
+  if (meridiem) return buildTime(meridiem[1], "0", meridiem[2]);
+
+  // 五点 / 5 点 / 17 时
+  const chinese = text.match(/(\d{1,2})\s*[点時时]\s*(?:(\d{1,2})\s*分?)?/);
+  if (chinese) return buildTime(chinese[1], chinese[2], undefined);
+
+  return null;
 }
 
 function startOfDay(date: Date): Date {
