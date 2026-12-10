@@ -130,6 +130,8 @@ npx office-addin-manifest validate public/manifest.xml   # 官方校验器，当
 | manifest 能被 Outlook 接受 | 官方 `office-addin-manifest validate` → **The manifest is valid.**（修掉了 RequestedHeight 上限、TaskpaneId 非法、Version < 1.0 三个真问题） |
 | 界面真实可点 | 无头 Edge + DevTools 协议走完「选段 → 分析 → 看原文 → 建待办 → 任务/今日/规则/设置」，见 `docs/screenshots/` |
 | HTTP 接口 | 本地 `POST /api/analyze` 实测：坏 hash → 400 契约错误；合法请求 → 200 + 核验后的响应 |
+| Vercel 打包不会缺文件 | 用 esbuild 把 `api/analyze.ts` 打成单文件后直接跑：200 / 400 / 204 均正确（`api/` 引用 `src/shared/` 是部署最常见的坑） |
+| 干净环境能构建 | GitHub Actions 在 Ubuntu + Node 22 上跑 `npm install → typecheck → 39 tests → build → manifest validate`，全绿 |
 
 | 还需要你的账号才能验证 | 怎么验 |
 | --- | --- |
