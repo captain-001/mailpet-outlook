@@ -32,8 +32,8 @@ process.env.MAILPET_QUIET = "1";
 const cases = (await import("../eval/cases.mjs")).default;
 const { parseMailBody, clampParagraphs } = await import("../src/lib/mail.ts");
 const { analyze } = await import("../api/_lib/analyze.ts");
-const { bodyVersion, selectionHash } = await import("../src/shared/hash.ts");
-const { LIMITS } = await import("../src/shared/contract.ts");
+const { bodyVersion, selectionHash } = await import("../api/_lib/shared/hash.ts");
+const { LIMITS } = await import("../api/_lib/shared/contract.ts");
 
 const mode = process.env.MAILPET_MOCK === "0" && process.env.DEEPSEEK_API_KEY ? "live" : "demo";
 const rows = [];

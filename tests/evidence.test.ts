@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { analysisRequestSchema, type Paragraph } from "../src/shared/contract.ts";
-import { canonicalSelection, selectionHash } from "../src/shared/hash.ts";
-import { verifyField, verifyOutput, occurrences } from "../src/shared/verify.ts";
+import { analysisRequestSchema, type Paragraph } from "../api/_lib/shared/contract.ts";
+import { canonicalSelection, selectionHash } from "../api/_lib/shared/hash.ts";
+import { verifyField, verifyOutput, occurrences } from "../api/_lib/verify.ts";
 
 const paragraphs: Paragraph[] = [
   { id: "P1", text: "请组长提交初稿。" },

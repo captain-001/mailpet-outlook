@@ -9,7 +9,7 @@
  * load this, and can the analysis endpoint produce verified evidence?
  */
 const base = (process.argv[2] ?? "http://127.0.0.1:4173").replace(/\/+$/, "");
-const { selectionHash, bodyVersion } = await import("../src/shared/hash.ts");
+const { selectionHash, bodyVersion } = await import("../api/_lib/shared/hash.ts");
 const { parseMailBody } = await import("../src/lib/mail.ts");
 
 const paragraphs = parseMailBody(

@@ -3,7 +3,7 @@
  * no account, no server-side mailbox copy. Clearing it is one button in
  * Settings, and the data is partitioned by nothing but the browser profile.
  */
-import type { AnalysisResponse, Classification } from "../shared/contract.ts";
+import type { AnalysisResponse, Classification } from "../../api/_lib/shared/contract.ts";
 
 export interface TaskRecord {
   taskId: string;

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { analyze, resetRateLimits } from "../api/_lib/analyze.ts";
-import { selectionHash } from "../src/shared/hash.ts";
-import type { AnalysisRequest, AnalysisResponse, Paragraph } from "../src/shared/contract.ts";
+import { selectionHash } from "../api/_lib/shared/hash.ts";
+import type { AnalysisRequest, AnalysisResponse, Paragraph } from "../api/_lib/shared/contract.ts";
 
 const paragraphs: Paragraph[] = [
   { id: "P1", text: "请组长提交初稿，本周五 17:00 前发到群里。" },

@@ -2,9 +2,9 @@
  * Browser client for the analysis API. It never sees a model key: the request
  * carries only the selected paragraphs and a hash of exactly what was sent.
  */
-import type { AnalysisResponse, ErrorBody, Paragraph } from "../shared/contract.ts";
-import { analysisRequestSchema } from "../shared/contract.ts";
-import { bodyVersion, selectionHash } from "../shared/hash.ts";
+import type { AnalysisResponse, ErrorBody, Paragraph } from "../../api/_lib/shared/contract.ts";
+import { analysisRequestSchema } from "../../api/_lib/shared/contract.ts";
+import { bodyVersion, selectionHash } from "../../api/_lib/shared/hash.ts";
 
 export class ApiError extends Error {
   readonly code: ErrorBody["code"] | "network";

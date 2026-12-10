@@ -6,7 +6,7 @@
  * which keeps "what the pet shows" in one place.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LIMITS, type AnalysisResponse, type Classification } from "../shared/contract.ts";
+import { LIMITS, type AnalysisResponse, type Classification } from "../../api/_lib/shared/contract.ts";
 import { ApiError, analyzeMail, fetchHealth, type HealthInfo } from "./api.ts";
 import {
   clearAll,
@@ -30,7 +30,7 @@ import {
   isToday,
 } from "./format.ts";
 import { clampParagraphs, parseMailBody, type ParsedParagraph } from "./mail.ts";
-import { bodyVersion } from "../shared/hash.ts";
+import { bodyVersion } from "../../api/_lib/shared/hash.ts";
 import { createHost, locale, timeZone, type DemoMailSummary, type MailHost, type MailSnapshot } from "../host/index.ts";
 
 export type Tab = "mail" | "today" | "tasks" | "rules" | "settings";

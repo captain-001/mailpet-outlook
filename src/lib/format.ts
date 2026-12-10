@@ -1,4 +1,4 @@
-import type { CheckState, Classification } from "../shared/contract.ts";
+import type { CheckState, Classification } from "../../api/_lib/shared/contract.ts";
 
 export const CLASSIFICATION_LABEL: Record<Classification, string> = {
   action_required: "需要处理",

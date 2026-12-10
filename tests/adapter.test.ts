@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import { test } from "node:test";
 import handler from "../api/analyze.ts";
-import { selectionHash } from "../src/shared/hash.ts";
+import { selectionHash } from "../api/_lib/shared/hash.ts";
 
 /**
  * The Vercel function is the only piece that cannot be exercised from the UI

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Classification } from "../shared/contract.ts";
+import type { Classification } from "../../api/_lib/shared/contract.ts";
 import { CLASSIFICATION_HINT, CLASSIFICATION_LABEL, formatDateTime } from "../lib/format.ts";
 import type { MailPetApi } from "../lib/useMailPet.ts";
 

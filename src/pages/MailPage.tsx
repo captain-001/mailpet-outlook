@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Field } from "../shared/contract.ts";
+import type { Field } from "../../api/_lib/shared/contract.ts";
 import { CheckBadge, EvidenceDialog } from "../components/Evidence.tsx";
 import { TaskDialog, type TaskDraftInput } from "../components/TaskDialog.tsx";
 import { parseDue } from "../lib/due.ts";

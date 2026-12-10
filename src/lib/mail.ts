@@ -6,7 +6,7 @@
  *      user's task, and sending them wastes context and invites wrong evidence;
  *   2. any exclusion is visible in the UI, never silent.
  */
-import type { Paragraph } from "../shared/contract.ts";
+import type { Paragraph } from "../../api/_lib/shared/contract.ts";
 
 export type ExclusionReason = "quote" | "signature";
 

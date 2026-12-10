@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { Evidence } from "../shared/contract.ts";
+import type { Evidence } from "../../api/_lib/shared/contract.ts";
 
 export function CheckBadge({ check }: { check: "located" | "unverified" | "missing" }) {
   const label = check === "located" ? "已定位" : check === "unverified" ? "待核对" : "缺失";

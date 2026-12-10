@@ -13,9 +13,9 @@ import {
   totalCodePoints,
   type ErrorBody,
   type ErrorCode,
-} from "../../src/shared/contract.ts";
-import { selectionHash } from "../../src/shared/hash.ts";
-import { verifyOutput, type RawModelOutput } from "../../src/shared/verify.ts";
+} from "./shared/contract.ts";
+import { selectionHash } from "./shared/hash.ts";
+import { verifyOutput, type RawModelOutput } from "./verify.ts";
 import { mockAnalyze } from "./mock-analyzer.ts";
 import { ModelError, callModel, modelConfig, parseModelJson, type ModelEnv } from "./model.ts";
 

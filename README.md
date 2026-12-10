@@ -182,7 +182,7 @@ pnpm verify:deployed https://mailpet-xxx.vercel.app
 | manifest 能被 Outlook 接受 | 官方 `office-addin-manifest validate` → **The manifest is valid.**（修掉了 RequestedHeight 上限、TaskpaneId 非法、Version < 1.0 三个真问题） |
 | 界面真实可点 | 无头 Edge + DevTools 协议走完「选段 → 分析 → 看原文 → 建待办 → 任务/今日/规则/设置」，见 `docs/screenshots/` |
 | HTTP 接口 | 本地 `POST /api/analyze` 实测：坏 hash → 400 契约错误；合法请求 → 200 + 核验后的响应 |
-| Vercel 打包不会缺文件 | 用 esbuild 把 `api/analyze.ts` 打成单文件后直接跑：200 / 400 / 204 均正确（`api/` 引用 `src/shared/` 是部署最常见的坑） |
+| Vercel 打包不会缺文件 | 共享契约与核验代码都在 `api/_lib/` 内（`api/` 不引用目录外文件），esbuild 打成单文件后直接跑：200 / 400 / 204 均正确 |
 | 干净环境能构建 | GitHub Actions 在 Ubuntu + Node 22 上跑 `npm install → typecheck → 39 tests → build → manifest validate`，全绿 |
 
 | 还需要你的账号才能验证 | 怎么验 |
@@ -200,9 +200,10 @@ src/                加载项前端（React + TS）
   host/             Office.js 适配器 + 浏览器演示收件箱
   pages/           邮件 / 今日 / 任务 / 规则 / 设置
   pet/             桌宠 SVG 与动效
-  shared/          v1 契约、哈希、证据核验（前后端共用）
   lib/             邮件解析、期限解析、IndexedDB、状态
 api/                Vercel Functions（/api/analyze、/api/health）
+  _lib/shared/      v1 契约、哈希（前后端共用，放在 api 内保证函数自包含）
+  _lib/             核验、提示词、模型调用、演示分析器
 scripts/            dev / preview / manifest / test
 tools/             图标生成、CDP 截图
 docs/               架构、旁加载、隐私、路线图、截图
