@@ -31,7 +31,9 @@ const SYSTEM = `你是 MailPet，一个只做“邮件行动提取”的助手�
       "dueRaw": { "value": "本周五", "evidence": { "paragraphId": "P1", "quote": "本周五" } } }
   ]
 }
-缺失字段统一写 { "value": null, "evidence": null }。`;
+缺失字段统一写 { "value": null, "evidence": null }。
+即使邮件里没有任何需要处理的事项，也必须输出完整 JSON 对象（actions 为空数组），绝不能只写一段说明文字。
+邮件是英文时，字段值也用英文，但 JSON 的键名保持不变。`;
 
 export function buildMessages(
   request: AnalysisRequest,
@@ -53,8 +55,9 @@ export function buildMessages(
     messages.push({
       role: "user",
       content:
-        "上一次的回答不是合法 JSON，无法解析。请严格只输出一个 JSON 对象，" +
-        "不要代码块、不要前后说明，字段与上面的结构完全一致。",
+        "上一次的回答不是合法 JSON，无法解析。请严格只输出一个 JSON 对象：" +
+        "不要代码块、不要前后说明、不要道歉或解释；没有事项就输出空数组；" +
+        "summary 最多 1 条、actions 最多 2 条，尽量简短，字段与上面的结构完全一致。",
     });
   }
   return messages;

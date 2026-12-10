@@ -179,7 +179,7 @@ export async function analyze(input: AnalyzeInput): Promise<AnalyzeResult> {
       let result = first;
       let parsed: unknown;
       try {
-        parsed = rawShapeOf(parseModelJson(result.content));
+        parsed = rawShapeOf(parseModelJson(result.content, result.finishReason));
       } catch (primaryError) {
         const detail = primaryError instanceof ModelError ? primaryError.detail : undefined;
         log({
@@ -187,13 +187,16 @@ export async function analyze(input: AnalyzeInput): Promise<AnalyzeResult> {
           finish: first.finishReason,
           reasoningChars: first.reasoningChars,
           detail: detail ?? null,
+          // Server-side only: enough of the raw answer to tell prose from a
+          // truncated object the next time this happens.
+          rawPreview: first.content.replace(/\s+/g, " ").slice(0, 160),
           outcome: "model_output_unparseable",
         });
         // One corrective attempt: the failure mode is usually "prose around the
         // JSON" or an empty body, and a stricter second ask fixes it cheaply.
         const retry = await callModel(request, env, { corrective: true });
         result = retry;
-        parsed = rawShapeOf(parseModelJson(retry.content));
+        parsed = rawShapeOf(parseModelJson(retry.content, retry.finishReason));
       }
       raw = parsed as RawModelOutput;
       modelVersion = result.model;

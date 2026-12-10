@@ -80,7 +80,7 @@ function buildPayload(model: string, request: AnalysisRequest, thinking: "enable
     model,
     messages: buildMessages(request, corrective),
     response_format: { type: "json_object" },
-    max_tokens: 1600,
+    max_tokens: 4000,
     thinking: { type: thinking },
   };
   // Thinking mode ignores temperature, so only send it when we are not thinking.
@@ -208,8 +208,12 @@ async function upstreamMessage(response: Response): Promise<string> {
   }
 }
 
-/** Strip markdown fences and tolerate text around the JSON object. */
-export function parseModelJson(content: string): unknown {
+/**
+ * Strip markdown fences and tolerate text around the JSON object.
+ * `finishReason` is echoed into the error detail: "length" means the answer was
+ * cut off, anything else means the model chose to write prose.
+ */
+export function parseModelJson(content: string, finishReason?: string): unknown {
   const cleaned = content
     .trim()
     .replace(/^```(?:json)?\s*/i, "")
@@ -226,11 +230,12 @@ export function parseModelJson(content: string): unknown {
       /* try the next candidate */
     }
   }
+  const reason = finishReason ? `（finish=${finishReason}）` : "";
   throw new ModelError(
     "provider_error",
     "模型输出不是合法 JSON",
     undefined,
-    `输出 ${content.length} 字符，未找到可解析的 JSON 对象`,
+    `输出 ${content.length} 字符${reason}，未找到可解析的 JSON 对象`,
   );
 }
 
