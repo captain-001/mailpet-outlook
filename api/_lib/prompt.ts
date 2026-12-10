@@ -33,15 +33,29 @@ const SYSTEM = `你是 MailPet，一个只做“邮件行动提取”的助手�
 }
 缺失字段统一写 { "value": null, "evidence": null }。`;
 
-export function buildMessages(request: AnalysisRequest): Array<{ role: "system" | "user"; content: string }> {
+export function buildMessages(
+  request: AnalysisRequest,
+  corrective = false,
+): Array<{ role: "system" | "user"; content: string }> {
   const user = JSON.stringify({
     locale: request.locale,
     timeZone: request.timeZone,
     sentAt: request.sentAt,
     paragraphs: request.paragraphs,
   });
-  return [
+  const messages: Array<{ role: "system" | "user"; content: string }> = [
     { role: "system", content: SYSTEM },
     { role: "user", content: user },
   ];
+  if (corrective) {
+    // Second attempt after an unparseable answer. Being explicit about the
+    // failure is cheaper than raising the temperature or the token budget.
+    messages.push({
+      role: "user",
+      content:
+        "上一次的回答不是合法 JSON，无法解析。请严格只输出一个 JSON 对象，" +
+        "不要代码块、不要前后说明，字段与上面的结构完全一致。",
+    });
+  }
+  return messages;
 }

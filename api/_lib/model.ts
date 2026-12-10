@@ -26,6 +26,8 @@ export class ModelError extends Error {
 export interface ModelCallResult {
   content: string;
   model: string;
+  finishReason: string;
+  reasoningChars: number;
   usage?: { promptTokens: number; completionTokens: number };
   durationMs: number;
 }
@@ -73,10 +75,10 @@ interface ChatPayload {
   thinking?: { type: "enabled" | "disabled" };
 }
 
-function buildPayload(model: string, request: AnalysisRequest, thinking: "enabled" | "disabled"): ChatPayload {
+function buildPayload(model: string, request: AnalysisRequest, thinking: "enabled" | "disabled", corrective = false): ChatPayload {
   const payload: ChatPayload = {
     model,
-    messages: buildMessages(request),
+    messages: buildMessages(request, corrective),
     response_format: { type: "json_object" },
     max_tokens: 1600,
     thinking: { type: thinking },
@@ -86,7 +88,11 @@ function buildPayload(model: string, request: AnalysisRequest, thinking: "enable
   return payload;
 }
 
-export async function callModel(request: AnalysisRequest, env: ModelEnv): Promise<ModelCallResult> {
+export async function callModel(
+  request: AnalysisRequest,
+  env: ModelEnv,
+  options: { corrective?: boolean } = {},
+): Promise<ModelCallResult> {
   const { apiKey, baseUrl, model } = modelConfig(env);
   if (!apiKey) throw new ModelError("provider_error", "服务端未配置 DEEPSEEK_API_KEY");
   const thinking = env.DEEPSEEK_THINKING === "on" ? "enabled" : "disabled";
@@ -111,13 +117,13 @@ export async function callModel(request: AnalysisRequest, env: ModelEnv): Promis
     }
   };
 
-  let response = await post(buildPayload(model, request, thinking));
+  let response = await post(buildPayload(model, request, thinking, options.corrective));
   // Older/self-hosted compatible endpoints may reject the `thinking` field.
   // Retry once without it instead of failing the user's analysis.
   if (response.status === 400 && thinking === "disabled") {
     const original = await response.clone().text();
     if (/thinking|reasoning/i.test(original)) {
-      const payload = buildPayload(model, request, "disabled");
+      const payload = buildPayload(model, request, "disabled", options.corrective);
       delete payload.thinking;
       response = await post(payload);
     }
@@ -153,17 +159,32 @@ export async function callModel(request: AnalysisRequest, env: ModelEnv): Promis
 
   const payload = (await response.json()) as {
     model?: string;
-    choices?: Array<{ message?: { content?: unknown } }>;
+    choices?: Array<{
+      finish_reason?: string;
+      message?: { content?: unknown; reasoning_content?: unknown };
+    }>;
     usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
-  const content = payload.choices?.[0]?.message?.content;
+  const choice = payload.choices?.[0];
+  const content = choice?.message?.content;
+  const reasoning = choice?.message?.reasoning_content;
+  const reasoningChars = typeof reasoning === "string" ? reasoning.length : 0;
+  const finishReason = choice?.finish_reason ?? "unknown";
+
   if (typeof content !== "string" || content.trim() === "") {
-    throw new ModelError("provider_error", "模型返回空内容");
+    throw new ModelError(
+      "provider_error",
+      "模型返回空内容",
+      undefined,
+      `上游 finish=${finishReason}，正文 0 字符，推理 ${reasoningChars} 字符（可尝试 DEEPSEEK_THINKING=off 或换模型）`,
+    );
   }
 
   return {
     content,
     model: payload.model ?? model,
+    finishReason,
+    reasoningChars,
     usage: {
       promptTokens: payload.usage?.prompt_tokens ?? 0,
       completionTokens: payload.usage?.completion_tokens ?? 0,
@@ -187,17 +208,30 @@ async function upstreamMessage(response: Response): Promise<string> {
   }
 }
 
-/** Strip markdown fences some models add despite json_object mode. */
+/** Strip markdown fences and tolerate text around the JSON object. */
 export function parseModelJson(content: string): unknown {
   const cleaned = content
     .trim()
     .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/, "");
-  try {
-    return JSON.parse(cleaned);
-  } catch {
-    throw new ModelError("provider_error", "模型输出不是合法 JSON");
+    .replace(/\s*```$/, "")
+    .trim();
+  const attempts = [cleaned];
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start >= 0 && end > start) attempts.push(cleaned.slice(start, end + 1));
+  for (const attempt of attempts) {
+    try {
+      return JSON.parse(attempt);
+    } catch {
+      /* try the next candidate */
+    }
   }
+  throw new ModelError(
+    "provider_error",
+    "模型输出不是合法 JSON",
+    undefined,
+    `输出 ${content.length} 字符，未找到可解析的 JSON 对象`,
+  );
 }
 
 export { TEMPLATE_VERSION };

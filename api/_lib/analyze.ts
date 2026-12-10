@@ -175,8 +175,27 @@ export async function analyze(input: AnalyzeInput): Promise<AnalyzeResult> {
       modelVersion = "mailpet-mock";
       templateVersion = "mailpet-mock-v1";
     } else {
-      const result = await callModel(request, env);
-      raw = rawShapeOf(parseModelJson(result.content));
+      const first = await callModel(request, env);
+      let result = first;
+      let parsed: unknown;
+      try {
+        parsed = rawShapeOf(parseModelJson(result.content));
+      } catch (primaryError) {
+        const detail = primaryError instanceof ModelError ? primaryError.detail : undefined;
+        log({
+          requestId: request.requestId,
+          finish: first.finishReason,
+          reasoningChars: first.reasoningChars,
+          detail: detail ?? null,
+          outcome: "model_output_unparseable",
+        });
+        // One corrective attempt: the failure mode is usually "prose around the
+        // JSON" or an empty body, and a stricter second ask fixes it cheaply.
+        const retry = await callModel(request, env, { corrective: true });
+        result = retry;
+        parsed = rawShapeOf(parseModelJson(retry.content));
+      }
+      raw = parsed as RawModelOutput;
       modelVersion = result.model;
       templateVersion = "mailpet-v1";
       log({
