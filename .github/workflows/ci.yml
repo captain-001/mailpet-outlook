@@ -19,6 +19,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Quality gate on the labelled set
+        run: node scripts/eval.mjs --assert
       - name: Bundle the serverless function (Vercel has to resolve these imports)
         run: npx esbuild api/analyze.ts --bundle --platform=node --target=node22 --format=esm --external:node:* --outfile=/tmp/analyze.bundle.mjs
       - name: Validate the generated Outlook manifest

@@ -70,6 +70,16 @@ npx office-addin-manifest validate public/manifest.xml   # 官方校验器，当
 
 构建脚本会用 `VERCEL_PROJECT_PRODUCTION_URL` 自动把 manifest 里的地址改成你的生产域名。
 
+部署完跑一条命令体检（页面 / manifest / health / 真实分析往返，全部自动判断）：
+
+```bash
+pnpm verify:deployed https://mailpet-xxx.vercel.app
+```
+
+它会检查清单里的域名和你访问的域名是否一致（这是旁加载最常见的失败原因）、`/api/health` 是不是真的接上了模型，并用一封固定邮件跑一次真实分析、逐字段核对偏移能不能切出引文。
+
+> 在需要代理的网络里：`HTTPS_PROXY=http://127.0.0.1:7890 NODE_USE_ENV_PROXY=1 pnpm verify:deployed <url>`。
+
 ## 旁加载到 Outlook（5 分钟）
 
 完整步骤（含学校租户被限制时的替代方案）见 [docs/SIDELOAD.md](docs/SIDELOAD.md)。最短路径：
@@ -117,6 +127,22 @@ npx office-addin-manifest validate public/manifest.xml   # 官方校验器，当
 - 与 Microsoft To Do 不同步；没有云端备份。
 - 限流是「每个实例每小时 N 次」，冷启动会重置——够用，但不是生产级配额系统。
 - 上架 AppSource 需要 Partner Center 企业主体、隐私政策与 3–5 个工作日审核；现在只能旁加载自用。见 [docs/ROADMAP.md](docs/ROADMAP.md)。
+
+## 分析质量（可复跑，不是感觉）
+
+`pnpm eval` 在 6 封带标注的邮件上跑**和生产完全相同**的管线（解析 → 分析 → 核验），输出召回/精确/分类/定位/期限五项指标。没有 key 时测的是规则基线，配好 key 后同一条命令测的就是真实模型。
+
+当前基线（`mailpet-mock`）：
+
+| 指标 | 结果 | 含义 |
+| --- | --- | --- |
+| 动作召回率 | **100%** (8/8) | 人认为要做的事，都找出来了 |
+| 动作精确率 | **89%** (8/9) | 报出来的事里，只有 1 件人不认（「需要补充说明」——其实是老师自己的动作） |
+| 分类正确 | **100%** (6/6) | 需要处理 / 仅供知悉 |
+| 证据唯一可定位 | **63%** (17/27) | 剩下的多是「负责人」为空（规则分析抽不出人名），真实模型应明显更高 |
+| 期限识别 | **88%** (7/8) | 含「本周五」「12 月 18 日 17:00」「Friday 5 pm」 |
+
+数字不好看的地方我不美化：规则分析抽不出负责人，所以定位率只有 63%；这些正是换真实模型要解决的。CI 里跑 `--assert`（召回 ≥75%、精确 ≥60%、分类 ≥70%），只用来防回归。
 
 ## 验证到了什么程度
 

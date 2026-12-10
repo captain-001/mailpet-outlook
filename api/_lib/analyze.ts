@@ -54,6 +54,7 @@ export function errorResult(requestId: string | null, code: ErrorCode, retryAfte
 
 function log(event: Record<string, unknown>): void {
   // Never log paragraph text, quotes, addresses or tokens.
+  if (process.env.MAILPET_QUIET === "1") return;
   console.log(JSON.stringify({ at: "mailpet.analyze", ...event }));
 }
 

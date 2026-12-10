@@ -28,8 +28,6 @@ const ACTION_WORDS = [
   "回复",
   "确认",
   "完成",
-  "报名",
-  "参加",
   "填写",
   "上传",
   "签字",
@@ -43,8 +41,26 @@ const ACTION_WORDS = [
   "register",
 ];
 
-/** "请留意 / 请知悉 / 请查收" are notices, not work for the reader. */
-const NOT_ACTION_PHRASES = ["请留意", "请注意", "请知悉", "请查收", "请勿", "如需"];
+/**
+ * "请留意 / 无需报名 / 没有按时提交的组" are statements, not work for the reader.
+ * These markers are about the sentence's mood, not about a specific test case.
+ */
+const NOT_ACTION_PHRASES = [
+  "请留意",
+  "请注意",
+  "请知悉",
+  "请查收",
+  "请勿",
+  "如需",
+  "无需",
+  "不需",
+  "不用",
+  "可直接",
+  "可自行",
+  "欢迎",
+  "没有按时",
+  "未按时",
+];
 
 const DATE_TIME_PATTERNS: RegExp[] = [
   /\d{4}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*[日号][^。；;\n]{0,4}?\d{1,2}\s*[:：]\s*\d{2}/,

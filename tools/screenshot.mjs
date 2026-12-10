@@ -131,7 +131,10 @@ async function main() {
   await sleep(wait);
 
   if (evalJs) {
-    await cdp.send("Runtime.evaluate", { expression: evalJs, awaitPromise: true });
+    const evaluated = await cdp.send("Runtime.evaluate", { expression: evalJs, awaitPromise: true, returnByValue: true });
+    if (evaluated?.result?.value !== undefined) {
+      console.log(`[shot] eval: ${JSON.stringify(evaluated.result.value).slice(0, 500)}`);
+    }
     await sleep(after);
   }
 
@@ -151,7 +154,12 @@ async function main() {
     }
   }
 
-  const shot = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true });
+  // Out-of-process iframes (e.g. the app embedded in a host page) are not
+  // composited into beyond-viewport captures, so allow a viewport-only shot.
+  const shot = await cdp.send("Page.captureScreenshot", {
+    format: "png",
+    captureBeyondViewport: !args.includes("--viewport-only"),
+  });
   writeFileSync(out, Buffer.from(shot.data, "base64"));
   console.log(`[shot] ${out}`);
   socket.close();
