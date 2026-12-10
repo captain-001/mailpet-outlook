@@ -59,7 +59,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   dnd: false,
   reduceMotion: false,
-  petName: "咪咪",
+  petName: "Mi",
   notify: false,
 };
 
@@ -132,7 +132,11 @@ export async function loadSettings(): Promise<Settings> {
   const rows = await withStore<{ key: string; value: Settings } | undefined>("meta", "readonly", (s) =>
     s.get("app") as IDBRequest<{ key: string; value: Settings } | undefined>,
   );
-  return { ...DEFAULT_SETTINGS, ...(rows?.value ?? {}) };
+  const stored = rows?.value;
+  const settings = { ...DEFAULT_SETTINGS, ...(stored ?? {}) };
+  // The pet was renamed: carry over the old default name, keep custom names.
+  if (settings.petName === "咪咪") settings.petName = DEFAULT_SETTINGS.petName;
+  return settings;
 }
 
 export async function saveSettings(settings: Settings): Promise<void> {

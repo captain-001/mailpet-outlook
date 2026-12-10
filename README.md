@@ -1,6 +1,6 @@
 # MailPet · Outlook 邮件桌宠
 
-一个真的能装进 Outlook 的 AI 邮件助手：读完你正在看的那封邮件，告诉你**需要做什么、谁负责、什么时候截止**，每一条都带**原文出处**，你确认之后才变成待办。桌宠「咪咪」住在任务窗格里，用表情和角标告诉你今天还有几件事。
+一个真的能装进 Outlook 的 AI 邮件助手：读完你正在看的那封邮件，告诉你**需要做什么、谁负责、什么时候截止**，每一条都带**原文出处**，你确认之后才变成待办。桌宠「Mi」住在任务窗格里，用表情和角标告诉你今天还有几件事。
 
 > MailPet is an Outlook add-in (Office.js task pane) that reads the message you have open, extracts the actions that are actually yours, and links every claim back to the exact sentence. Nothing becomes a task until you confirm it. The key never leaves the server.
 

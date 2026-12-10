@@ -64,6 +64,7 @@ export function App() {
       <header className="hero">
         <div className="hero-pet">
           <Pet
+            name={state.settings.petName}
             state={petState.state}
             count={petState.count}
             calm={state.settings.reduceMotion}

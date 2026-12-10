@@ -18,10 +18,15 @@ export function MailPage({ api }: { api: MailPetApi }) {
   const [evidence, setEvidence] = useState<EvidenceTarget | null>(null);
   const [draft, setDraft] = useState<(TaskDraftInput & { actionId: string | null }) | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
+  const [showPicker, setShowPicker] = useState(false);
 
   const mail = state.mail;
   const analysis = state.analysis;
   const paragraphs = analysis ? state.analysisParagraphs : selection;
+  const allParagraphs = state.blocks.map((entry) => ({
+    id: entry.paragraph.id,
+    text: state.overrides[entry.paragraph.id] ?? entry.paragraph.text,
+  }));
 
   if (!mail) {
     return (
@@ -91,89 +96,128 @@ export function MailPage({ api }: { api: MailPetApi }) {
       {!analysis || composerOpen ? (
         <section className="card composer" aria-labelledby="select-title">
           <div className="card-head">
-            <h3 id="select-title">要分析哪些内容</h3>
-            <button
-              type="button"
-              className="btn btn-small btn-ghost"
-              onClick={() => api.setAllParagraphs(state.chosen.size !== state.blocks.length)}
-            >
-              {state.chosen.size === state.blocks.length ? "全不选" : "全选"}
-            </button>
+            <h3 id="select-title">这封邮件</h3>
+            <span className="muted small">
+              {state.blocks.length} 段 · 约 {allParagraphs.reduce((sum, item) => sum + [...item.text].length, 0)} 字
+            </span>
           </div>
 
-          <ul className="paragraph-list">
-            {state.blocks.map((entry) => {
-              const id = entry.paragraph.id;
-              const checked = state.chosen.has(id);
-              const text = state.overrides[id] ?? entry.paragraph.text;
-              return (
-                <li key={id} className={`paragraph ${checked ? "is-checked" : ""}`}>
-                  <label className="paragraph-row">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => api.toggleParagraph(id)}
-                      aria-label={`包括段落 ${id}`}
-                    />
-                    {editing === id ? (
-                      <textarea
-                        value={text}
-                        onChange={(event) => api.editParagraph(id, event.target.value)}
-                        rows={Math.min(8, Math.max(2, Math.ceil(text.length / 34)))}
-                        aria-label={`编辑段落 ${id}`}
-                      />
-                    ) : (
-                      <span className="paragraph-text">{text}</span>
-                    )}
-                  </label>
-                  {editing === id ? (
-                    <button type="button" className="link-button" onClick={() => setEditing(null)}>
-                      完成
-                    </button>
-                  ) : (
-                    <button type="button" className="link-button" onClick={() => setEditing(id)}>
-                      编辑
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-
-          {state.excluded.length > 0 ? (
-            <details className="excluded">
-              <summary>已排除 {state.excluded.length} 段引用历史或签名（不会发送）</summary>
-              <ul>
-                {state.excluded.map((entry) => (
-                  <li key={entry.paragraph.id}>{entry.paragraph.text.slice(0, 120)}</li>
-                ))}
-              </ul>
-            </details>
-          ) : null}
-
-          <div className="composer-foot">
-            <p className="muted">
-              已选 {selection.length} 段 · 约 {selection.reduce((sum, item) => sum + [...item.text].length, 0)} 字。只发送你勾选的段落。
-            </p>
-            <div className="button-row">
-              {analysis ? (
-                <button type="button" className="btn btn-ghost" onClick={() => setComposerOpen(false)}>
-                  取消
+          {!showPicker ? (
+            <>
+              <p className="composer-summary">
+                {state.excluded.length > 0
+                  ? `已自动排除 ${state.excluded.length} 段引用历史/签名。`
+                  : "已读取正文。"}
+                分析会把全部 {state.blocks.length} 段发给模型。
+              </p>
+              <div className="button-row">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    setComposerOpen(false);
+                    void api.runAnalysis(allParagraphs);
+                  }}
+                  disabled={state.busy || allParagraphs.length === 0}
+                >
+                  {state.busy ? `${state.settings.petName} 正在读…` : "分析整封邮件"}
                 </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setShowPicker(true)}
+                  disabled={state.busy}
+                >
+                  只挑几段
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="picker-bar">
+                <span className="muted small">已选 {selection.length} / {state.blocks.length} 段</span>
+                <button
+                  type="button"
+                  className="btn btn-small btn-ghost"
+                  onClick={() => api.setAllParagraphs(state.chosen.size !== state.blocks.length)}
+                >
+                  {state.chosen.size === state.blocks.length ? "全不选" : "全选"}
+                </button>
+              </div>
+
+              <ul className="paragraph-list">
+                {state.blocks.map((entry) => {
+                  const id = entry.paragraph.id;
+                  const checked = state.chosen.has(id);
+                  const text = state.overrides[id] ?? entry.paragraph.text;
+                  return (
+                    <li key={id} className={`paragraph ${checked ? "is-checked" : ""}`}>
+                      <label className="paragraph-row">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => api.toggleParagraph(id)}
+                          aria-label={`包括段落 ${id}`}
+                        />
+                        {editing === id ? (
+                          <textarea
+                            value={text}
+                            onChange={(event) => api.editParagraph(id, event.target.value)}
+                            rows={Math.min(8, Math.max(2, Math.ceil(text.length / 34)))}
+                            aria-label={`编辑段落 ${id}`}
+                          />
+                        ) : (
+                          <span className="paragraph-text">{text}</span>
+                        )}
+                      </label>
+                      {editing === id ? (
+                        <button type="button" className="link-button" onClick={() => setEditing(null)}>
+                          完成
+                        </button>
+                      ) : (
+                        <button type="button" className="link-button" onClick={() => setEditing(id)}>
+                          编辑
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {state.excluded.length > 0 ? (
+                <details className="excluded">
+                  <summary>已排除 {state.excluded.length} 段引用历史或签名（不会发送）</summary>
+                  <ul>
+                    {state.excluded.map((entry) => (
+                      <li key={entry.paragraph.id}>{entry.paragraph.text.slice(0, 120)}</li>
+                    ))}
+                  </ul>
+                </details>
               ) : null}
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  setComposerOpen(false);
-                  void api.runAnalysis();
-                }}
-                disabled={state.busy || selection.length === 0}
-              >
-                {state.busy ? "咪咪正在读…" : "让咪咪看看"}
-              </button>
-            </div>
-          </div>
+
+              <div className="composer-foot">
+                <p className="muted">只发送你勾选的段落。</p>
+                <div className="button-row">
+                  {analysis ? (
+                    <button type="button" className="btn btn-ghost" onClick={() => setComposerOpen(false)}>
+                      取消
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => {
+                      setComposerOpen(false);
+                      void api.runAnalysis();
+                    }}
+                    disabled={state.busy || selection.length === 0}
+                  >
+                    {state.busy ? `${state.settings.petName} 正在读…` : `分析这 ${selection.length} 段`}
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
         </section>
       ) : null}
 
@@ -181,7 +225,7 @@ export function MailPage({ api }: { api: MailPetApi }) {
         <>
           <section className="card result-card">
             <div className="card-head">
-              <h3>咪咪的理解</h3>
+              <h3>{state.settings.petName} 的理解</h3>
               <span className={`chip chip-${analysis.classification.value}`}>
                 {CLASSIFICATION_LABEL[api.effectiveClassification ?? analysis.classification.value]}
               </span>
@@ -296,7 +340,7 @@ export function MailPage({ api }: { api: MailPetApi }) {
               {state.analysisAt ? `分析于 ${formatDateTime(state.analysisAt)}` : ""} · {analysis.modelVersion}
               {state.hostKind === "demo" ? " · 示例数据" : ""}
             </p>
-            <button type="button" className="btn btn-ghost btn-small" onClick={() => setComposerOpen(true)}>
+            <button type="button" className="btn btn-ghost btn-small" onClick={() => { setShowPicker(true); setComposerOpen(true); }}>
               换几段再分析
             </button>
           </div>

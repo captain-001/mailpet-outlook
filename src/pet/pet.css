@@ -34,21 +34,21 @@
 }
 
 .pet-tail {
-  transform-origin: 128px 118px;
+  transform-origin: 120px 126px;
   animation: pet-tail-sway 3.4s ease-in-out infinite;
 }
 
 .pet-ear-left {
-  transform-origin: 62px 46px;
+  transform-origin: 56px 44px;
   animation: pet-ear-twitch 7s ease-in-out infinite;
 }
 
 .pet-ear-right {
-  transform-origin: 118px 46px;
+  transform-origin: 124px 44px;
 }
 
 .pet-eyes {
-  transform-origin: 90px 72px;
+  transform-origin: 90px 74px;
   animation: pet-blink 5.6s infinite;
 }
 
@@ -63,7 +63,7 @@
 }
 
 .pet-badge {
-  transform-origin: 150px 28px;
+  transform-origin: 166px 21px;
   animation: pet-badge-pop 320ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
 }
 

@@ -127,7 +127,7 @@ export interface MailPetApi {
   toggleParagraph(id: string): void;
   setAllParagraphs(chosen: boolean): void;
   editParagraph(id: string, text: string): void;
-  runAnalysis(): Promise<void>;
+  runAnalysis(overrideParagraphs?: Array<{ id: string; text: string }>): Promise<void>;
   createTask(draft: TaskDraft): Promise<void>;
   updateTask(taskId: string, patch: Partial<TaskRecord>): Promise<void>;
   removeTask(taskId: string): Promise<void>;
@@ -326,10 +326,11 @@ export function useMailPet(): MailPetApi {
       }));
   }, [state.blocks, state.chosen, state.overrides]);
 
-  const runAnalysis = useCallback(async () => {
+  const runAnalysis = useCallback(async (overrideParagraphs?: Array<{ id: string; text: string }>) => {
     const { mail } = state;
     if (!mail) return;
-    if (selection.length === 0) {
+    const selected = overrideParagraphs ?? selection;
+    if (selected.length === 0) {
       patch({ error: { message: "请至少选择一段要分析的正文。", retryable: false } });
       return;
     }
@@ -337,7 +338,7 @@ export function useMailPet(): MailPetApi {
     patch({ busy: true, error: null });
     try {
       const outcome = await analyzeMail({
-        paragraphs: selection,
+        paragraphs: selected,
         bodyText: mail.bodyText,
         sentAt: mail.sentAt,
         locale: locale(),
@@ -354,7 +355,7 @@ export function useMailPet(): MailPetApi {
           senderEmail: mail.senderEmail,
           sentAt: mail.sentAt,
         },
-        paragraphs: selection,
+        paragraphs: selected,
         response: outcome.response,
       };
       await put("analyses", record);
@@ -373,7 +374,7 @@ export function useMailPet(): MailPetApi {
         ...current,
         busy: false,
         analysis: outcome.response,
-        analysisParagraphs: selection,
+        analysisParagraphs: selected,
         analysisAt: record.savedAt,
         analysisStale: false,
         savedAnalysis: record,

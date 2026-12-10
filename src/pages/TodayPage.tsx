@@ -107,7 +107,7 @@ export function TodayPage({ api }: { api: MailPetApi }) {
       ) : null}
 
       {open.length === 0 && pendingActions === 0 ? (
-        <p className="empty-note">清空了。咪咪可以去晒太阳了。</p>
+        <p className="empty-note">清空了。Mi 可以去晒太阳了。</p>
       ) : null}
 
       {state.tasks.length > 0 ? (
