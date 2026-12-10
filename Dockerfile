@@ -26,4 +26,4 @@ COPY --from=build /app/api ./api
 COPY --from=build /app/src ./src
 COPY --from=build /app/scripts ./scripts
 EXPOSE 8080
-CMD ["node", "scripts/preview.mjs"]
+CMD ["node", "--import", "./tools/ts-paths.mjs", "scripts/preview.mjs"]

@@ -11,8 +11,8 @@
  *
  * Offsets are UTF-16 code units, identical on both sides of the wire.
  */
-import type { CheckState, Evidence, Field, Paragraph } from "./shared/contract.ts";
-import { LIMITS, codePointLength } from "./shared/contract.ts";
+import type { CheckState, Evidence, Field, Paragraph } from "./shared/contract.js";
+import { LIMITS, codePointLength } from "./shared/contract.js";
 
 /** Count non-overlapping occurrences of `quote` in `text`. */
 export function occurrences(text: string, quote: string): number {

@@ -6,7 +6,7 @@
  * server exercises exactly the same code.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { analyze, corsHeaders, errorResult } from "./_lib/analyze.ts";
+import { analyze, corsHeaders, errorResult } from "./_lib/analyze.js";
 
 type VercelRequest = IncomingMessage & { body?: unknown };
 

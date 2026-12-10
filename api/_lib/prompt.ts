@@ -2,7 +2,7 @@
  * Prompt template. Versioned: bump TEMPLATE_VERSION whenever the wording changes,
  * because the version is echoed to the client and cached analyses stay traceable.
  */
-import type { AnalysisRequest } from "./shared/contract.ts";
+import type { AnalysisRequest } from "./shared/contract.js";
 
 export const TEMPLATE_VERSION = "mailpet-v1";
 

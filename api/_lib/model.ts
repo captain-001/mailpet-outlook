@@ -5,8 +5,8 @@
  * `/api/analyze`, and the server holds the credential. That is also why the
  * add-in manifest only requests `ReadItem` and no Graph scope.
  */
-import { LIMITS, type AnalysisRequest, type ErrorCode } from "./shared/contract.ts";
-import { buildMessages, TEMPLATE_VERSION } from "./prompt.ts";
+import { LIMITS, type AnalysisRequest, type ErrorCode } from "./shared/contract.js";
+import { buildMessages, TEMPLATE_VERSION } from "./prompt.js";
 
 export class ModelError extends Error {
   readonly code: ErrorCode;

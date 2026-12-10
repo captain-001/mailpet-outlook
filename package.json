@@ -8,16 +8,16 @@
     "node": "22.x"
   },
   "scripts": {
-    "dev": "node scripts/dev.mjs",
+    "dev": "node --import ./tools/ts-paths.mjs scripts/dev.mjs",
     "build": "node scripts/make-manifest.mjs && vite build",
-    "preview": "node scripts/preview.mjs",
-    "start": "node scripts/preview.mjs",
+    "preview": "node --import ./tools/ts-paths.mjs scripts/preview.mjs",
+    "start": "node --import ./tools/ts-paths.mjs scripts/preview.mjs",
     "manifest": "node scripts/make-manifest.mjs",
     "icons": "python tools/make-icons.py",
     "shot": "node tools/screenshot.mjs",
-    "test": "node scripts/test.mjs",
-    "eval": "node scripts/eval.mjs",
-    "verify:deployed": "node scripts/verify-deployed.mjs",
+    "test": "node --import ./tools/ts-paths.mjs scripts/test.mjs",
+    "eval": "node --import ./tools/ts-paths.mjs scripts/eval.mjs",
+    "verify:deployed": "node --import ./tools/ts-paths.mjs scripts/verify-deployed.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

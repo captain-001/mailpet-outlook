@@ -20,9 +20,13 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Quality gate on the labelled set
-        run: node scripts/eval.mjs --assert
+        run: npm run eval -- --assert
       - name: Bundle the serverless function (Vercel has to resolve these imports)
         run: npx esbuild api/analyze.ts --bundle --platform=node --target=node22 --format=esm --external:node:* --outfile=/tmp/analyze.bundle.mjs
+      - name: Compile api per file like Vercel does
+        run: npx tsc api/analyze.ts api/health.ts --outDir .tmp/emit --module nodenext --moduleResolution nodenext --target es2022 --strict --skipLibCheck
+      - name: Load the compiled function as native ESM
+        run: node scripts/check-emitted.mjs
       - name: Validate the generated Outlook manifest
         run: npx --yes office-addin-manifest validate public/manifest.xml
       - uses: actions/upload-artifact@v4

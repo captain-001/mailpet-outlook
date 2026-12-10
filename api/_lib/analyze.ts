@@ -13,11 +13,11 @@ import {
   totalCodePoints,
   type ErrorBody,
   type ErrorCode,
-} from "./shared/contract.ts";
-import { selectionHash } from "./shared/hash.ts";
-import { verifyOutput, type RawModelOutput } from "./verify.ts";
-import { mockAnalyze } from "./mock-analyzer.ts";
-import { ModelError, callModel, modelConfig, parseModelJson, type ModelEnv } from "./model.ts";
+} from "./shared/contract.js";
+import { selectionHash } from "./shared/hash.js";
+import { verifyOutput, type RawModelOutput } from "./verify.js";
+import { mockAnalyze } from "./mock-analyzer.js";
+import { ModelError, callModel, modelConfig, parseModelJson, type ModelEnv } from "./model.js";
 
 export interface AnalyzeEnv extends ModelEnv {
   MAILPET_MOCK?: string;

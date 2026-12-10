@@ -6,7 +6,7 @@
  * quotes sentences it can point at, so the evidence UI behaves exactly like the
  * real thing instead of faking a highlight.
  */
-import type { Paragraph } from "./shared/contract.ts";
+import type { Paragraph } from "./shared/contract.js";
 
 export interface RawField {
   value: string | null;

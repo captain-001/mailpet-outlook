@@ -6,7 +6,7 @@
  * Serialization is fixed and versioned by the contract: no extra whitespace,
  * UTF-8 JSON array of [paragraphId, text] pairs in preview order.
  */
-import type { Paragraph } from "./contract.ts";
+import type { Paragraph } from "./contract.js";
 
 export function canonicalSelection(paragraphs: Paragraph[]): string {
   return JSON.stringify(paragraphs.map((p) => [p.id, p.text]));
