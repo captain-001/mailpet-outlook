@@ -74,7 +74,9 @@ const server = createServer(async (req, res) => {
 });
 
 const port = Number(process.env.PORT ?? 4173);
-server.listen(port, "127.0.0.1", () => {
+// Containers and PaaS hosts need 0.0.0.0; local preview should stay on loopback.
+const host = process.env.MAILPET_HOST ?? "127.0.0.1";
+server.listen(port, host, () => {
   const mode = describeMode(process.env);
-  console.log(`[mailpet] preview http://127.0.0.1:${port}  mode=${mode.mode}`);
+  console.log(`[mailpet] preview http://${host}:${port}  mode=${mode.mode}`);
 });

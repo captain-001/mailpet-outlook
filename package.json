@@ -11,6 +11,7 @@
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/make-manifest.mjs && vite build",
     "preview": "node scripts/preview.mjs",
+    "start": "node scripts/preview.mjs",
     "manifest": "node scripts/make-manifest.mjs",
     "icons": "python tools/make-icons.py",
     "shot": "node tools/screenshot.mjs",

@@ -70,6 +70,32 @@ npx office-addin-manifest validate public/manifest.xml   # 官方校验器，当
 
 构建脚本会用 `VERCEL_PROJECT_PRODUCTION_URL` 自动把 manifest 里的地址改成你的生产域名。
 
+不想用网页界面也可以用命令行（会弹一次浏览器登录）：
+
+```bash
+npx vercel login
+npx vercel --prod          # 在仓库根目录执行，自动创建项目
+npx vercel env add DEEPSEEK_API_KEY production
+```
+
+### 不用 Vercel 的自托管（可选）
+
+一个进程就能同时提供页面和 `/api/analyze`：
+
+```bash
+pnpm build
+PORT=8080 MAILPET_HOST=0.0.0.0 node scripts/preview.mjs
+```
+
+仓库里有 `Dockerfile`（Node 24，两阶段构建），可以放到 Render / Railway / Fly / 学校服务器：
+
+```bash
+docker build -t mailpet .
+docker run -p 8080:8080 -e DEEPSEEK_API_KEY=sk-... mailpet
+```
+
+> 注意：Dockerfile **没有在本机实测**（这台机器没装 Docker），逻辑与 `node scripts/preview.mjs` 相同，而后者是验证过的。自托管时 manifest 用 `PUBLIC_HOST=https://你的域名 npm run manifest` 重新生成。
+
 部署完跑一条命令体检（页面 / manifest / health / 真实分析往返，全部自动判断）：
 
 ```bash
