@@ -106,6 +106,14 @@ pnpm verify:deployed https://mailpet-xxx.vercel.app
 
 > 在需要代理的网络里：`HTTPS_PROXY=http://127.0.0.1:7890 NODE_USE_ENV_PROXY=1 pnpm verify:deployed <url>`。
 
+### 公开部署要小心 key 的成本
+
+部署出来的地址默认是**任何人都能打开**的，而每次分析都会花你的 DeepSeek 余额。按用途分开处理：
+
+- **只给自己用**：不要把这个 URL 到处贴；默认限流是每 IP 每小时 30 次，必要时把 `RATE_LIMIT_PER_HOUR` 调到 5。
+- **要放到简历/作品集里**：再加一个 `MAILPET_MOCK=1` 的部署（或同一个项目里给 Production 设 `MAILPET_MOCK=1`，用 Preview 接真模型），演示模式不调用模型、不花钱，界面会明确标注。
+- 一旦发现 key 被盗用，去 DeepSeek 后台revoke 并换新 key，再 Redeploy。
+
 ## 旁加载到 Outlook（5 分钟）
 
 完整步骤（含学校租户被限制时的替代方案）见 [docs/SIDELOAD.md](docs/SIDELOAD.md)。最短路径：
