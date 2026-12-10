@@ -37,9 +37,28 @@ export interface ModelEnv {
   DEEPSEEK_THINKING?: string;
 }
 
+/**
+ * Environment values pasted through a dashboard very often carry a trailing
+ * newline or wrapping quotes. Trim and unwrap instead of failing with a 401
+ * that looks like "the key is wrong" when it is really "the key has a space".
+ */
+export function sanitizeKey(raw: string | undefined): string {
+  if (!raw) return "";
+  let key = raw.trim();
+  if ((key.startsWith('"') && key.endsWith('"')) || (key.startsWith("'") && key.endsWith("'"))) {
+    key = key.slice(1, -1).trim();
+  }
+  return key;
+}
+
+/** Shape check only: enough to tell a paste problem from a rejected key. */
+export function keyLooksWellFormed(raw: string | undefined): boolean {
+  return /^sk-[A-Za-z0-9_-]{16,}$/.test(sanitizeKey(raw));
+}
+
 export function modelConfig(env: ModelEnv) {
   return {
-    apiKey: env.DEEPSEEK_API_KEY ?? "",
+    apiKey: sanitizeKey(env.DEEPSEEK_API_KEY),
     baseUrl: (env.DEEPSEEK_BASE_URL ?? "https://api.deepseek.com").replace(/\/+$/, ""),
     model: env.DEEPSEEK_MODEL ?? "deepseek-flash",
   };

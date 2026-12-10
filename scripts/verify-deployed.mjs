@@ -64,9 +64,12 @@ try {
   const health = JSON.parse(text);
   mode = health.mode;
   if (response.status === 200 && health.ok) {
-    ok("health", `mode=${health.mode} model=${health.model}`);
+    ok("health", `mode=${health.mode} model=${health.model} key=${health.keyFormat ?? "?"}`);
     if (health.mode !== "live") {
       console.log("    ⚠ 当前不是真实模型：在 Vercel 环境变量里配置 DEEPSEEK_API_KEY 后重新部署");
+    }
+    if (health.keyFormat === "suspicious" || health.keyFormat === "untrimmed") {
+      console.log("    ⚠ key 形态可疑（可能多了空格/引号，或不是 sk- 开头），请重新粘贴后重新部署");
     }
   } else bad("health", `${response.status} ${text.slice(0, 120)}`);
 } catch (error) {

@@ -17,7 +17,15 @@ import {
 import { selectionHash } from "./shared/hash.js";
 import { verifyOutput, type RawModelOutput } from "./verify.js";
 import { mockAnalyze } from "./mock-analyzer.js";
-import { ModelError, callModel, modelConfig, parseModelJson, type ModelEnv } from "./model.js";
+import {
+  ModelError,
+  callModel,
+  keyLooksWellFormed,
+  modelConfig,
+  parseModelJson,
+  sanitizeKey,
+  type ModelEnv,
+} from "./model.js";
 
 export interface AnalyzeEnv extends ModelEnv {
   MAILPET_MOCK?: string;
@@ -257,10 +265,22 @@ export function corsHeaders(origin: string | null, env: AnalyzeEnv): Record<stri
   };
 }
 
-export function describeMode(env: AnalyzeEnv): { mode: "live" | "demo" | "unconfigured"; model: string } {
-  const hasKey = Boolean(env.DEEPSEEK_API_KEY);
-  if (env.MAILPET_MOCK === "1") return { mode: "demo", model: "mailpet-mock" };
-  if (hasKey) return { mode: "live", model: modelConfig(env).model };
-  if (env.MAILPET_MOCK === "0") return { mode: "unconfigured", model: "none" };
-  return { mode: "demo", model: "mailpet-mock" };
+export function describeMode(env: AnalyzeEnv): {
+  mode: "live" | "demo" | "unconfigured";
+  model: string;
+  keyFormat: "ok" | "untrimmed" | "missing" | "suspicious";
+} {
+  const raw = env.DEEPSEEK_API_KEY;
+  const hasKey = Boolean(sanitizeKey(raw));
+  const keyFormat = !raw
+    ? "missing"
+    : raw !== sanitizeKey(raw)
+      ? "untrimmed"
+      : keyLooksWellFormed(raw)
+        ? "ok"
+        : "suspicious";
+  if (env.MAILPET_MOCK === "1") return { mode: "demo", model: "mailpet-mock", keyFormat };
+  if (hasKey) return { mode: "live", model: modelConfig(env).model, keyFormat };
+  if (env.MAILPET_MOCK === "0") return { mode: "unconfigured", model: "none", keyFormat };
+  return { mode: "demo", model: "mailpet-mock", keyFormat };
 }
