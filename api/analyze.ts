@@ -59,5 +59,3 @@ export default async function handler(req: VercelRequest, res: ServerResponse): 
   });
   send(result);
 }
-
-export const config = { runtime: "nodejs22.x" };

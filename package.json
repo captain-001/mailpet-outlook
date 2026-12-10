@@ -5,7 +5,7 @@
   "type": "module",
   "description": "MailPet — an AI mail assistant that lives inside Outlook as a task-pane desktop pet.",
   "engines": {
-    "node": ">=20.19"
+    "node": "22.x"
   },
   "scripts": {
     "dev": "node scripts/dev.mjs",
